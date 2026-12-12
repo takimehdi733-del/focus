@@ -13,10 +13,18 @@ interface NoiseState {
   key: string
 }
 
+export interface NatureLayer {
+  sound: NatureSound
+  track: SoundTrack
+  volume: number
+}
+
 interface NatureState {
   key: string
   stops: Array<() => void>
   group: GainNode
+  layers: Map<NatureSound, GainNode>
+  volumes: Map<NatureSound, number>
 }
 
 interface BinauralState {
@@ -33,6 +41,9 @@ interface IsoState {
 }
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
+
+const natureLevel = (track: SoundTrack, volume: number) =>
+  track.gain * clamp01(volume) * 0.85
 
 /**
  * Blend the tail of a recording into its head so a buffer can loop without a
@@ -70,7 +81,6 @@ class SoundEngine {
   private noiseVolume = 0.5
   private noiseRequest = 0
   private nature: NatureState | null = null
-  private natureVolume = 0.6
   private natureRequest = 0
   private binaural: BinauralState | null = null
   private iso: IsoState | null = null
@@ -232,13 +242,8 @@ class SoundEngine {
     }, 500)
   }
 
-  setNature(
-    sounds: NatureSound[],
-    volume: number,
-    tracks: Partial<Record<NatureSound, SoundTrack>>,
-  ) {
-    this.natureVolume = clamp01(volume)
-    if (sounds.length === 0) {
+  setNature(layers: NatureLayer[]) {
+    if (layers.length === 0) {
       this.clearNature()
       return
     }
@@ -246,22 +251,27 @@ class SoundEngine {
     const ctx = this.ensure()
     if (!this.master) return
 
-    const key = [...sounds]
-      .sort()
-      .map((sound) => `${sound}:${tracks[sound]?.url ?? ''}`)
+    const key = [...layers]
+      .sort((a, b) => a.sound.localeCompare(b.sound))
+      .map((layer) => `${layer.sound}:${layer.track.url}`)
       .join('|')
 
+    const volumes = new Map<NatureSound, number>()
+    for (const layer of layers) volumes.set(layer.sound, clamp01(layer.volume))
+
     if (this.nature?.key === key) {
-      this.nature.group.gain.setTargetAtTime(
-        this.natureVolume * 0.8,
-        ctx.currentTime,
-        0.2,
-      )
+      this.nature.volumes = volumes
+      const now = ctx.currentTime
+      for (const layer of layers) {
+        const gain = this.nature.layers.get(layer.sound)
+        if (!gain) continue
+        gain.gain.setTargetAtTime(natureLevel(layer.track, layer.volume), now, 0.15)
+      }
       return
     }
 
     this.clearNature()
-    this.buildNature(sounds, tracks, key)
+    this.buildNature(layers, key, volumes)
   }
 
   private clearNature() {
@@ -291,28 +301,26 @@ class SoundEngine {
   }
 
   private buildNature(
-    sounds: NatureSound[],
-    tracks: Partial<Record<NatureSound, SoundTrack>>,
+    layers: NatureLayer[],
     key: string,
+    volumes: Map<NatureSound, number>,
   ) {
     const ctx = this.ctx
     const master = this.master
     if (!ctx || !master) return
 
     const group = ctx.createGain()
-    group.gain.value = 0
+    group.gain.value = 1
     group.connect(master)
 
     const stops: Array<() => void> = []
+    const gainBySound = new Map<NatureSound, GainNode>()
     const request = this.natureRequest
-    this.nature = { key, stops, group }
-    group.gain.setTargetAtTime(this.natureVolume * 0.8, ctx.currentTime, 0.35)
+    const state: NatureState = { key, stops, group, layers: gainBySound, volumes }
+    this.nature = state
 
-    for (const sound of sounds) {
-      const track = tracks[sound]
-      if (!track) continue
-
-      this.getBuffer(track)
+    for (const layer of layers) {
+      this.getBuffer(layer.track)
         .then((buffer) => {
           const live = this.ctx
           if (!live || request !== this.natureRequest) return
@@ -326,7 +334,12 @@ class SoundEngine {
           source.connect(gain)
           gain.connect(group)
           source.start()
-          gain.gain.setTargetAtTime(track.gain, live.currentTime, 0.4)
+          gain.gain.setTargetAtTime(
+            natureLevel(layer.track, state.volumes.get(layer.sound) ?? layer.volume),
+            live.currentTime,
+            0.4,
+          )
+          gainBySound.set(layer.sound, gain)
 
           stops.push(() => {
             try {

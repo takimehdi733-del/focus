@@ -1249,6 +1249,89 @@ input {
   border-color: #050505;
 }
 
+.mix-list {
+  display: grid;
+  gap: 3px;
+  margin: 11px 0 7px;
+}
+
+.mix-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 96px) minmax(50px, 1fr) 22px;
+  align-items: center;
+  gap: 8px;
+  min-height: 23px;
+}
+
+.mix-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+  text-align: left;
+  color: var(--muted);
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.mix-toggle span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mix-toggle:hover {
+  color: var(--ink);
+  border-color: var(--line-soft);
+}
+
+.mix-row.is-on .mix-toggle {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #050505;
+}
+
+.mix-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 50%;
+  flex: none;
+}
+
+.mix-row.is-on .swatch {
+  background: #050505;
+  border-color: #050505;
+}
+
+.mix-row.is-on .mix-dot {
+  background: #050505;
+  border-color: #050505;
+}
+
+.mix-row input[type='range'] {
+  width: 100%;
+  margin: 0;
+}
+
+.mix-value {
+  font-family: var(--mono);
+  font-size: 8px;
+  text-align: right;
+  color: var(--dim);
+}
+
+.mix-row.is-on .mix-value {
+  color: var(--ink-2);
+}
+
 .group-hint {
   min-height: 14px;
   font-size: 8.5px;

@@ -16,8 +16,16 @@ import { readJSON, writeJSON } from './useLocalStorage'
 
 export interface SoundSettings {
   master: number
-  noise: { on: boolean; color: NoiseColor; volume: number }
-  nature: { on: boolean; sounds: NatureSound[]; volume: number }
+  noise: {
+    on: boolean
+    color: NoiseColor
+    volumes: Record<NoiseColor, number>
+  }
+  nature: {
+    on: boolean
+    sounds: NatureSound[]
+    volumes: Record<NatureSound, number>
+  }
   binaural: { on: boolean; carrier: number; beat: number; volume: number }
   iso: { on: boolean; rate: number; tone: number; volume: number }
   custom: Partial<Record<SoundSlot, SoundTrack>>
@@ -48,10 +56,25 @@ export const BINAURAL_PRESETS = [
 
 const STORAGE_KEY = 'vanta.sound.v1'
 
+const DEFAULT_NOISE_VOLUMES: Record<NoiseColor, number> = {
+  white: 0.5,
+  pink: 0.5,
+  brown: 0.5,
+  green: 0.5,
+}
+
+const DEFAULT_NATURE_VOLUMES: Record<NatureSound, number> = {
+  rain: 0.6,
+  wind: 0.6,
+  ocean: 0.6,
+  fire: 0.6,
+  night: 0.6,
+}
+
 export const DEFAULT_SOUND: SoundSettings = {
   master: 0.7,
-  noise: { on: false, color: 'pink', volume: 0.5 },
-  nature: { on: false, sounds: ['rain'], volume: 0.6 },
+  noise: { on: false, color: 'pink', volumes: DEFAULT_NOISE_VOLUMES },
+  nature: { on: false, sounds: ['rain'], volumes: DEFAULT_NATURE_VOLUMES },
   binaural: { on: false, carrier: 200, beat: 10, volume: 0.4 },
   iso: { on: false, rate: 8, tone: 220, volume: 0.35 },
   custom: {},
@@ -64,11 +87,37 @@ function clamp(value: number, min: number, max: number, fallback: number): numbe
 
 type PartialSound = {
   master?: number
-  noise?: Partial<SoundSettings['noise']>
-  nature?: Partial<SoundSettings['nature']>
+  noise?: {
+    on?: boolean
+    color?: unknown
+    volume?: number
+    volumes?: Partial<Record<NoiseColor, number>>
+  }
+  nature?: {
+    on?: boolean
+    sounds?: unknown
+    volume?: number
+    volumes?: Partial<Record<NatureSound, number>>
+  }
   binaural?: Partial<SoundSettings['binaural']>
   iso?: Partial<SoundSettings['iso']>
   custom?: unknown
+}
+
+/**
+ * Fill every slot with its saved level, or with the single level used by the
+ * older shared-volume settings shape.
+ */
+function readVolumes<K extends string>(
+  saved: Partial<Record<K, number>> | undefined,
+  keys: readonly K[],
+  fallback: number,
+): Record<K, number> {
+  const volumes = {} as Record<K, number>
+  for (const key of keys) {
+    volumes[key] = clamp(saved?.[key] ?? fallback, 0, 1, fallback)
+  }
+  return volumes
 }
 
 function loadSound(): SoundSettings {
@@ -84,6 +133,9 @@ function loadSound(): SoundSettings {
   const validSounds = savedSounds.filter((sound): sound is NatureSound =>
     NATURE_SLOTS.includes(sound as NatureSound),
   )
+
+  const legacyNoiseVolume = clamp(noise.volume ?? 0.5, 0, 1, 0.5)
+  const legacyNatureVolume = clamp(nature.volume ?? 0.6, 0, 1, 0.6)
 
   const custom: Partial<Record<SoundSlot, SoundTrack>> = {}
   const savedCustom =
@@ -104,12 +156,12 @@ function loadSound(): SoundSettings {
       color: NOISE_SLOTS.includes(noise.color as NoiseColor)
         ? (noise.color as NoiseColor)
         : DEFAULT_SOUND.noise.color,
-      volume: clamp(noise.volume ?? DEFAULT_SOUND.noise.volume, 0, 1, DEFAULT_SOUND.noise.volume),
+      volumes: readVolumes(noise.volumes, NOISE_SLOTS, legacyNoiseVolume),
     },
     nature: {
       on: false,
       sounds: validSounds.length > 0 ? validSounds : DEFAULT_SOUND.nature.sounds,
-      volume: clamp(nature.volume ?? DEFAULT_SOUND.nature.volume, 0, 1, DEFAULT_SOUND.nature.volume),
+      volumes: readVolumes(nature.volumes, NATURE_SLOTS, legacyNatureVolume),
     },
     binaural: {
       on: false,
@@ -157,19 +209,16 @@ export function useSound(): {
     audio.setNoise(
       settings.noise.on,
       settings.noise.color,
-      settings.noise.volume,
+      settings.noise.volumes[settings.noise.color],
       noiseTrack,
     )
 
-    const natureTracks: Partial<Record<NatureSound, SoundTrack>> = {}
-    for (const sound of settings.nature.sounds) {
-      natureTracks[sound] = settings.custom[sound] ?? NATURE_TRACKS[sound]
-    }
-    audio.setNature(
-      settings.nature.on ? settings.nature.sounds : [],
-      settings.nature.volume,
-      natureTracks,
-    )
+    const natureLayers = settings.nature.sounds.map((sound) => ({
+      sound,
+      track: settings.custom[sound] ?? NATURE_TRACKS[sound],
+      volume: settings.nature.volumes[sound],
+    }))
+    audio.setNature(settings.nature.on ? natureLayers : [])
 
     audio.setBinaural(
       settings.binaural.on,

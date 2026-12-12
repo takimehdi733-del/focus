@@ -79,6 +79,49 @@ function Switch({
   )
 }
 
+function MixRow({
+  label,
+  on,
+  volume,
+  swatch,
+  onToggle,
+  onVolume,
+  title,
+}: {
+  label: string
+  on: boolean
+  volume: number
+  swatch?: NoiseColor
+  onToggle: () => void
+  onVolume: (value: number) => void
+  title?: string
+}) {
+  return (
+    <div className={`mix-row${on ? ' is-on' : ''}`}>
+      <button
+        type="button"
+        className="mix-toggle"
+        aria-pressed={on}
+        onClick={onToggle}
+        title={title}
+      >
+        {swatch ? <i className={`swatch swatch-${swatch}`} /> : <i className="mix-dot" />}
+        <span>{label}</span>
+      </button>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={volume}
+        onChange={(event) => onVolume(Number(event.target.value))}
+        aria-label={`${label} volume`}
+      />
+      <span className="mix-value">{Math.round(volume * 100)}</span>
+    </div>
+  )
+}
+
 export function SoundMixer({ sound }: { sound: ReturnType<typeof useSound> }) {
   const {
     settings,
@@ -110,6 +153,12 @@ export function SoundMixer({ sound }: { sound: ReturnType<typeof useSound> }) {
 
   const toggleNature = (soundId: NatureSound) => {
     setSettings((prev) => {
+      if (!prev.nature.on) {
+        return {
+          ...prev,
+          nature: { ...prev.nature, on: true, sounds: [soundId] },
+        }
+      }
       const has = prev.nature.sounds.includes(soundId)
       const sounds = has
         ? prev.nature.sounds.filter((item) => item !== soundId)
@@ -133,6 +182,26 @@ export function SoundMixer({ sound }: { sound: ReturnType<typeof useSound> }) {
         },
       }
     })
+  }
+
+  const setNoiseVolume = (color: NoiseColor, value: number) => {
+    setSettings((prev) => ({
+      ...prev,
+      noise: {
+        ...prev.noise,
+        volumes: { ...prev.noise.volumes, [color]: value },
+      },
+    }))
+  }
+
+  const setNatureVolume = (soundId: NatureSound, value: number) => {
+    setSettings((prev) => ({
+      ...prev,
+      nature: {
+        ...prev.nature,
+        volumes: { ...prev.nature.volumes, [soundId]: value },
+      },
+    }))
   }
 
   const binaural = settings.binaural
@@ -200,19 +269,18 @@ export function SoundMixer({ sound }: { sound: ReturnType<typeof useSound> }) {
             <span className="micro">01 · Noise color</span>
             <Switch on={settings.noise.on} label="Noise" onChange={toggleNoiseSwitch} />
           </div>
-          <div className="chips">
+          <div className="mix-list">
             {NOISE_COLORS.map((color) => (
-              <button
+              <MixRow
                 key={color.id}
-                className={`chip${
-                  settings.noise.on && settings.noise.color === color.id ? ' is-on' : ''
-                }`}
-                onClick={() => toggleNoise(color.id)}
-                aria-pressed={settings.noise.on && settings.noise.color === color.id}
-              >
-                <i className={`swatch swatch-${color.id}`} />
-                {color.label}
-              </button>
+                label={color.label}
+                swatch={color.id}
+                on={settings.noise.on && settings.noise.color === color.id}
+                volume={settings.noise.volumes[color.id]}
+                title={`${color.label} · ${color.hint}`}
+                onToggle={() => toggleNoise(color.id)}
+                onVolume={(value) => setNoiseVolume(color.id, value)}
+              />
             ))}
           </div>
           <p className="group-hint">
@@ -235,21 +303,6 @@ export function SoundMixer({ sound }: { sound: ReturnType<typeof useSound> }) {
               </button>
             ) : null}
           </p>
-          <Range
-            label="Level"
-            value={settings.noise.volume}
-            min={0}
-            max={1}
-            step={0.01}
-            unit="%"
-            percent
-            onChange={(value) =>
-              setSettings((prev) => ({
-                ...prev,
-                noise: { ...prev.noise, volume: value },
-              }))
-            }
-          />
         </div>
 
         <div className="sound-group">
@@ -257,16 +310,16 @@ export function SoundMixer({ sound }: { sound: ReturnType<typeof useSound> }) {
             <span className="micro">02 · Natural sounds</span>
             <Switch on={settings.nature.on} label="Natural sounds" onChange={toggleNatureSwitch} />
           </div>
-          <div className="chips">
+          <div className="mix-list">
             {NATURE_SOUNDS.map((soundItem) => (
-              <button
+              <MixRow
                 key={soundItem.id}
-                className={`chip${settings.nature.sounds.includes(soundItem.id) ? ' is-on' : ''}`}
-                onClick={() => toggleNature(soundItem.id)}
-                aria-pressed={settings.nature.sounds.includes(soundItem.id)}
-              >
-                {soundItem.label}
-              </button>
+                label={soundItem.label}
+                on={settings.nature.on && settings.nature.sounds.includes(soundItem.id)}
+                volume={settings.nature.volumes[soundItem.id]}
+                onToggle={() => toggleNature(soundItem.id)}
+                onVolume={(value) => setNatureVolume(soundItem.id, value)}
+              />
             ))}
           </div>
           <p className="group-hint">Layer as many as you like.</p>
@@ -280,21 +333,6 @@ export function SoundMixer({ sound }: { sound: ReturnType<typeof useSound> }) {
               ? 'Choose a recording.'
               : natureTracks.map((item) => item.track.title).join(' · ')}
           </p>
-          <Range
-            label="Level"
-            value={settings.nature.volume}
-            min={0}
-            max={1}
-            step={0.01}
-            unit="%"
-            percent
-            onChange={(value) =>
-              setSettings((prev) => ({
-                ...prev,
-                nature: { ...prev.nature, volume: value },
-              }))
-            }
-          />
         </div>
 
         <div className="sound-group">

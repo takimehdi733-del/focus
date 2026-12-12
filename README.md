@@ -29,14 +29,14 @@ History, goals, and sound settings live in `localStorage`, which is scoped to th
 - **Timer** — presets or a custom length, with a deadline candle that burns down as the clock runs out.
 - **Chrono** — an untracked stopwatch for open-ended work.
 - **Flowtime** — start, work until you naturally stop, then log the block. Insights compare the average uninterrupted block week over week.
-- **Sound room** — CC0 field recordings from Freesound for white/pink/brown/green noise and layered rain, wind, ocean, fire and night, plus binaural beats and isochronic tones generated in the browser. Add a free Freesound API key in the app to search and swap in other CC0 recordings. No accounts required.
+- **Sound room** — CC0 field recordings from Freesound for white/pink/brown/green noise and layered rain, wind, ocean, fire and night, each with its own volume, plus binaural beats and isochronic tones generated in the browser. Add a free Freesound API key in the app to search and swap in other CC0 recordings. No accounts required.
 - **Goal map** — a locally generated four-phase, twelve-checkpoint path. Finish a phase to unlock the next; progress is saved on your device.
 - **Insights** — weekly totals, average flow block, longest block, streak, eight-week heatmap, and a session log.
 
 ## Good to know
 
 - Everything is stored in `localStorage`. There is no server, auth, or telemetry.
-- Sound switches reset to off on reload so the browser never autoplays audio. Volumes and presets persist.
+- Sound switches reset to off on reload so the browser never autoplays audio. Per-sound volumes and presets persist.
 - Binaural beats need headphones. Isochronic tones do not.
 - Timer and flow sessions are logged. Chrono is deliberately not counted.
 - Sample history can be loaded from Insights to preview the charts; it replaces current history.
