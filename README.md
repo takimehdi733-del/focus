@@ -1,6 +1,6 @@
 # VANTA
 
-A quiet, local-first focus room. Strictly black and white, with a moving 3D particle mesh behind everything.
+A quiet, local-first focus room. Strictly black and white, with an abstract 3D particle mesh behind everything that reacts to the sound in the room.
 
 Live: https://takimehdi733-del.github.io/focus/
 

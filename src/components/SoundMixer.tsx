@@ -519,7 +519,8 @@ export function SoundMixer({ sound }: { sound: ReturnType<typeof useSound> }) {
         <p>
           The bundled loops are CC0 field recordings from Freesound. Binaural beats need
           headphones; binaural and isochronic tones are generated in your browser. Add a
-          free Freesound API key above to swap in any CC0 recording.
+          free Freesound API key above to swap in any CC0 recording. The particle mesh
+          behind the room reacts to whatever is playing.
         </p>
       </div>
     </section>

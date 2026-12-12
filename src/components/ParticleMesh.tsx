@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { audio } from '../lib/audio'
+import type { AudioEnergy } from '../lib/audio'
 
 const VERTEX_SHADER = `
 attribute vec3 aPos;
@@ -8,6 +10,9 @@ uniform mat4 uProj;
 uniform mat4 uView;
 uniform float uTime;
 uniform float uPointScale;
+uniform float uAudio;
+uniform float uBass;
+uniform float uTreble;
 
 varying float vFade;
 varying float vBright;
@@ -35,20 +40,32 @@ void main() {
   float n2 = noise(aGrid * 0.24 - vec2(uTime * 0.04, -uTime * 0.02));
   float n3 = noise(aGrid * 0.7 + vec2(uTime * 0.02, 0.0));
 
-  p.y += (n1 - 0.5) * 7.4;
-  p.y += (n2 - 0.5) * 2.2;
-  p.y += sin(aGrid.x * 0.26 + uTime * 0.5) * 0.55;
-  p.y += sin(aGrid.y * 0.3 - uTime * 0.32) * 0.35;
-  p.x += (n3 - 0.5) * 1.1;
-  p.z += (n2 - 0.5) * 1.8;
+  p.y += (n1 - 0.5) * (7.4 + uBass * 9.5);
+  p.y += (n2 - 0.5) * (2.2 + uTreble * 3.4);
+  p.y += sin(aGrid.x * 0.26 + uTime * 0.5) * (0.55 + uBass * 0.55);
+  p.y += sin(aGrid.y * 0.3 - uTime * 0.32) * (0.35 + uAudio * 0.45);
+  p.x += (n3 - 0.5) * (1.1 + uTreble * 2.6);
+  p.z += (n2 - 0.5) * (1.8 + uTreble * 2.9);
+
+  float radius = length(aPos.xz);
+  float ripple = sin(radius * 0.42 - uTime * 1.7);
+  p.y += ripple * uBass * 1.9 * smoothstep(30.0, 0.0, radius);
+  p.y += uAudio * 1.4
+    * sin(aGrid.x * 0.18 + uTime * 0.9)
+    * sin(aGrid.y * 0.21 - uTime * 0.7);
 
   vec4 mv = uView * vec4(p, 1.0);
   vDepth = max(0.1, -mv.z);
   vFade = smoothstep(38.0, 12.0, length(p.xz));
-  vBright = 0.35 + 0.65 * noise(aGrid * 0.55 + vec2(uTime * 0.05, 2.0));
+  vBright = 0.35 + 0.65 * noise(aGrid * 0.55 + vec2(uTime * 0.05, 2.0))
+    + uAudio * 0.45;
 
   gl_Position = uProj * mv;
-  gl_PointSize = clamp(uPointScale * (20.0 / vDepth), 1.0, 5.5);
+  gl_PointSize = clamp(
+    uPointScale * (20.0 / vDepth) * (1.0 + uAudio * 1.15 + uBass * 0.5),
+    1.0,
+    8.0
+  );
 }
 `
 
@@ -72,12 +89,14 @@ void main() {
 const LINE_FRAGMENT = `
 precision mediump float;
 
+uniform highp float uAudio;
+
 varying float vFade;
 varying float vBright;
 varying float vDepth;
 
 void main() {
-  gl_FragColor = vec4(vec3(1.0), vFade * 0.075);
+  gl_FragColor = vec4(vec3(1.0), vFade * (0.075 + uAudio * 0.075));
 }
 `
 
@@ -254,6 +273,9 @@ export function ParticleMesh() {
       view: gl.getUniformLocation(pointProgram, 'uView'),
       time: gl.getUniformLocation(pointProgram, 'uTime'),
       scale: gl.getUniformLocation(pointProgram, 'uPointScale'),
+      audio: gl.getUniformLocation(pointProgram, 'uAudio'),
+      bass: gl.getUniformLocation(pointProgram, 'uBass'),
+      treble: gl.getUniformLocation(pointProgram, 'uTreble'),
     }
     const lineLocations = {
       pos: gl.getAttribLocation(lineProgram, 'aPos'),
@@ -262,6 +284,9 @@ export function ParticleMesh() {
       view: gl.getUniformLocation(lineProgram, 'uView'),
       time: gl.getUniformLocation(lineProgram, 'uTime'),
       scale: gl.getUniformLocation(lineProgram, 'uPointScale'),
+      audio: gl.getUniformLocation(lineProgram, 'uAudio'),
+      bass: gl.getUniformLocation(lineProgram, 'uBass'),
+      treble: gl.getUniformLocation(lineProgram, 'uTreble'),
     }
 
     const projection = new Float32Array(16)
@@ -308,6 +333,11 @@ export function ParticleMesh() {
     let lastTime = performance.now()
     let elapsed = 0
     const speed = reducedMotion ? 0.18 : 1
+    const reactivity = reducedMotion ? 0.25 : 1
+    const energy: AudioEnergy = { level: 0, bass: 0, mid: 0, treble: 0 }
+    let audioLevel = 0
+    let audioBass = 0
+    let audioTreble = 0
 
     const render = (now: number) => {
       frame = window.requestAnimationFrame(render)
@@ -319,6 +349,15 @@ export function ParticleMesh() {
       elapsed += delta * 0.42 * speed
       pointerX += (targetX - pointerX) * 0.035
       pointerY += (targetY - pointerY) * 0.035
+
+      audio.readEnergy(energy)
+      const ease = 1 - Math.exp(-delta * 10)
+      const levelTarget = Math.min(1, Math.pow(energy.level, 0.8) * 1.15) * reactivity
+      const bassTarget = Math.min(1, Math.pow(energy.bass, 0.8) * 1.15) * reactivity
+      const trebleTarget = Math.min(1, Math.pow(energy.treble, 0.8) * 1.25) * reactivity
+      audioLevel += (levelTarget - audioLevel) * ease
+      audioBass += (bassTarget - audioBass) * ease
+      audioTreble += (trebleTarget - audioTreble) * ease
 
       eye[0] = Math.sin(elapsed * 0.09) * 1.3 + pointerX * 3.1
       eye[1] = 11.5 + pointerY * 1.7 + Math.cos(elapsed * 0.06) * 0.4
@@ -336,6 +375,9 @@ export function ParticleMesh() {
       gl.uniformMatrix4fv(pointLocations.view, false, view)
       gl.uniform1f(pointLocations.time, elapsed)
       gl.uniform1f(pointLocations.scale, dpr * 1.55)
+      gl.uniform1f(pointLocations.audio, audioLevel)
+      gl.uniform1f(pointLocations.bass, audioBass)
+      gl.uniform1f(pointLocations.treble, audioTreble)
 
       gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer)
       gl.enableVertexAttribArray(pointLocations.pos)
@@ -350,6 +392,9 @@ export function ParticleMesh() {
       gl.uniformMatrix4fv(lineLocations.view, false, view)
       gl.uniform1f(lineLocations.time, elapsed)
       gl.uniform1f(lineLocations.scale, dpr * 1.55)
+      gl.uniform1f(lineLocations.audio, audioLevel)
+      gl.uniform1f(lineLocations.bass, audioBass)
+      gl.uniform1f(lineLocations.treble, audioTreble)
 
       gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer)
       gl.enableVertexAttribArray(lineLocations.pos)

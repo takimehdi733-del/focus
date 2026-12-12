@@ -7,6 +7,15 @@ export interface SampleStatus {
   error: string | null
 }
 
+export interface AudioEnergy {
+  level: number
+  bass: number
+  mid: number
+  treble: number
+}
+
+const EMPTY_ENERGY: AudioEnergy = { level: 0, bass: 0, mid: 0, treble: 0 }
+
 interface NoiseState {
   source: AudioBufferSourceNode
   gain: GainNode
@@ -44,6 +53,21 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 
 const natureLevel = (track: SoundTrack, volume: number) =>
   track.gain * clamp01(volume) * 0.85
+
+function bandLevel(
+  data: Uint8Array,
+  sampleRate: number,
+  fftSize: number,
+  fromHz: number,
+  toHz: number,
+): number {
+  const binHz = sampleRate / fftSize
+  const start = Math.max(0, Math.floor(fromHz / binHz))
+  const end = Math.min(data.length, Math.max(start + 1, Math.ceil(toHz / binHz)))
+  let sum = 0
+  for (let i = start; i < end; i += 1) sum += data[i]
+  return sum / ((end - start) * 255)
+}
 
 /**
  * Blend the tail of a recording into its head so a buffer can loop without a
@@ -84,6 +108,8 @@ class SoundEngine {
   private natureRequest = 0
   private binaural: BinauralState | null = null
   private iso: IsoState | null = null
+  private analyser: AnalyserNode | null = null
+  private spectrum: Uint8Array<ArrayBuffer> | null = null
   private buffers = new Map<string, AudioBuffer>()
   private pendingBuffers = new Map<string, Promise<AudioBuffer>>()
   private loadPending = 0
@@ -101,10 +127,15 @@ class SoundEngine {
       compressor.ratio.value = 6
       compressor.attack.value = 0.004
       compressor.release.value = 0.24
+      const analyser = ctx.createAnalyser()
+      analyser.fftSize = 512
+      analyser.smoothingTimeConstant = 0.8
       master.connect(compressor)
-      compressor.connect(ctx.destination)
+      compressor.connect(analyser)
+      analyser.connect(ctx.destination)
       this.ctx = ctx
       this.master = master
+      this.analyser = analyser
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume()
     return this.ctx
@@ -116,6 +147,34 @@ class SoundEngine {
     return () => {
       this.statusListeners.delete(listener)
     }
+  }
+
+  /**
+   * Read the current frequency balance of the master bus for visualizers.
+   * Returns zeros until the first audio source creates the context.
+   */
+  readEnergy(target: AudioEnergy): AudioEnergy {
+    const analyser = this.analyser
+    const ctx = this.ctx
+    if (!analyser || !ctx) {
+      Object.assign(target, EMPTY_ENERGY)
+      return target
+    }
+
+    if (!this.spectrum || this.spectrum.length !== analyser.frequencyBinCount) {
+      this.spectrum = new Uint8Array(analyser.frequencyBinCount)
+    }
+    analyser.getByteFrequencyData(this.spectrum)
+    const data = this.spectrum
+    const rate = ctx.sampleRate
+
+    target.bass = bandLevel(data, rate, analyser.fftSize, 30, 300)
+    target.mid = bandLevel(data, rate, analyser.fftSize, 300, 2500)
+    target.treble = bandLevel(data, rate, analyser.fftSize, 2500, 12000)
+    // The loudest band drives the overall response, so a quiet pure tone
+    // still moves the mesh as much as broadband noise.
+    target.level = Math.max(target.bass, target.mid, target.treble)
+    return target
   }
 
   private updateStatus(patch: Partial<SampleStatus>) {
