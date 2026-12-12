@@ -4,7 +4,9 @@ import type { Goal } from '../types'
 import {
   createGoal,
   goalProgress,
-  milestoneState,
+  migrateLegacyGoal,
+  stepState,
+  stepWindow,
   targetLabel,
   weeksLeft,
 } from '../lib/goals'
@@ -13,58 +15,94 @@ import {
   dateInputValue,
   shortDate,
 } from '../lib/format'
-import { useLocalStorage } from '../hooks/useLocalStorage'
+import { readJSON, useLocalStorage } from '../hooks/useLocalStorage'
+import { uid } from '../lib/id'
 import { IconCheck, IconSpark, IconTarget } from './Icons'
 
-const STORAGE_KEY = 'vanta.goal.v1'
+const GOAL_KEY = 'vanta.goal.v2'
+const LEGACY_GOAL_KEY = 'vanta.goal.v1'
+const MAX_STEPS = 24
+
+const STEP_PLACEHOLDERS = [
+  'e.g. Outline the syllabus and gather the resources',
+  'e.g. Finish the first draft',
+  'e.g. Get feedback from someone who knows the field',
+  'Next step…',
+]
+
+interface StepDraft {
+  id: string
+  value: string
+}
+
+const blankStep = (): StepDraft => ({ id: uid(), value: '' })
+const blankSteps = (): StepDraft[] => [blankStep(), blankStep(), blankStep()]
+
+function loadInitialGoal(): Goal | null {
+  try {
+    const raw = window.localStorage.getItem(GOAL_KEY)
+    if (raw !== null) {
+      const stored = readJSON<Goal | null>(GOAL_KEY, null)
+      return stored && Array.isArray(stored.steps) ? stored : null
+    }
+    return migrateLegacyGoal(readJSON<unknown>(LEGACY_GOAL_KEY, null))
+  } catch {
+    return null
+  }
+}
 
 export function GoalsView() {
-  const [goal, setGoal] = useLocalStorage<Goal | null>(STORAGE_KEY, null)
+  const [initialGoal] = useState(loadInitialGoal)
+  const [goal, setGoal] = useLocalStorage<Goal | null>(GOAL_KEY, initialGoal)
   const [title, setTitle] = useState('')
   const [defaultTarget] = useState(() => dateInputValue(addDays(new Date(), 56)))
   const [targetDate, setTargetDate] = useState(defaultTarget)
   const [today] = useState(() => dateInputValue(new Date()))
   const [weeklyHours, setWeeklyHours] = useState('6')
+  const [drafts, setDrafts] = useState<StepDraft[]>(blankSteps)
+
+  const filledSteps = drafts.filter((draft) => draft.value.trim()).length
+
+  const updateDraft = (id: string, value: string) => {
+    setDrafts((prev) => prev.map((draft) => (draft.id === id ? { ...draft, value } : draft)))
+  }
+
+  const addDraft = () => {
+    setDrafts((prev) => (prev.length >= MAX_STEPS ? prev : [...prev, blankStep()]))
+  }
+
+  const removeDraft = (id: string) => {
+    setDrafts((prev) => {
+      const next = prev.filter((draft) => draft.id !== id)
+      return next.length ? next : [blankStep()]
+    })
+  }
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!title.trim()) return
+    const stepTitles = drafts.map((draft) => draft.value.trim()).filter(Boolean)
+    if (!title.trim() || !stepTitles.length) return
     const hours = Math.max(1, Math.min(40, Number(weeklyHours) || 6))
-    setGoal(createGoal(title, targetDate || defaultTarget, hours))
+    setGoal(createGoal(title, stepTitles, targetDate || defaultTarget, hours))
     setTitle('')
+    setDrafts(blankSteps())
   }
 
-  const toggleTask = (milestoneId: string, taskId: string) => {
+  const toggleStep = (stepId: string) => {
     setGoal((prev) => {
       if (!prev) return prev
       return {
         ...prev,
-        milestones: prev.milestones.map((milestone) =>
-          milestone.id !== milestoneId
-            ? milestone
-            : {
-                ...milestone,
-                tasks: milestone.tasks.map((task) =>
-                  task.id === taskId ? { ...task, done: !task.done } : task,
-                ),
-              },
+        steps: prev.steps.map((step) =>
+          step.id === stepId ? { ...step, done: !step.done } : step,
         ),
       }
     })
   }
 
-  const regenerate = () => {
-    if (!goal) return
-    const ok = window.confirm(
-      'Regenerate the map? This clears every completed checkpoint and builds a fresh path.',
-    )
-    if (!ok) return
-    setGoal(createGoal(goal.title, goal.targetDate, goal.weeklyHours))
-  }
-
   const newGoal = () => {
     if (!goal) return
-    const ok = window.confirm('Start a new goal? The current map will be replaced.')
+    const ok = window.confirm('Start a new goal? The current roadmap will be replaced.')
     if (!ok) return
     setGoal(null)
   }
@@ -76,15 +114,15 @@ export function GoalsView() {
           <div>
             <p className="eyebrow">The long game · 03</p>
             <h1 className="view-title">
-              Give the work
-              <br />a destination.
+              Name the goal.
+              <br />Write the route.
             </h1>
           </div>
           <div className="view-side">
-            <span className="view-date">One goal, mapped</span>
+            <span className="view-date">Your steps, mapped</span>
             <p className="view-sub">
-              Name the thing you are working toward. Vanta breaks it into four phases and
-              twelve checkpoints, then lets your finished sessions move you along the path.
+              Give the work a destination, then write the steps that get you there. Vanta
+              turns your list into a roadmap you can tick off one step at a time.
             </p>
           </div>
         </div>
@@ -113,6 +151,54 @@ export function GoalsView() {
               />
             </label>
 
+            <div className="steps-field">
+              <div className="steps-head">
+                <span>Steps to get there</span>
+                <span className="steps-count">
+                  {filledSteps} {filledSteps === 1 ? 'step' : 'steps'}
+                </span>
+              </div>
+
+              <div className="step-inputs">
+                {drafts.map((draft, index) => (
+                  <div className="step-input-row" key={draft.id}>
+                    <span className="step-input-index">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <input
+                      value={draft.value}
+                      onChange={(event) => updateDraft(draft.id, event.target.value)}
+                      placeholder={STEP_PLACEHOLDERS[index] ?? 'Next step…'}
+                      maxLength={140}
+                      aria-label={`Step ${index + 1}`}
+                    />
+                    <button
+                      type="button"
+                      className="step-remove"
+                      onClick={() => removeDraft(draft.id)}
+                      aria-label={`Remove step ${index + 1}`}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="steps-foot">
+                <button
+                  type="button"
+                  className="add-step"
+                  onClick={addDraft}
+                  disabled={drafts.length >= MAX_STEPS}
+                >
+                  <span>+</span> Add step
+                </button>
+                <span className="steps-limit">
+                  {drafts.length} / {MAX_STEPS}
+                </span>
+              </div>
+            </div>
+
             <div className="field-row">
               <label className="field">
                 <span>Target date</span>
@@ -136,19 +222,28 @@ export function GoalsView() {
             </div>
 
             <div className="goal-form-actions">
-              <button className="btn btn-primary" type="submit">
+              <button
+                className="btn btn-primary"
+                type="submit"
+                disabled={!title.trim() || filledSteps === 0}
+              >
                 <IconSpark />
-                Generate the map
+                Build the roadmap
               </button>
-              <span className="form-note">4 phases · 12 checkpoints · kept on this device</span>
+              <span className="form-note">
+                {filledSteps === 0
+                  ? 'Add at least one step'
+                  : `${filledSteps} ${filledSteps === 1 ? 'step' : 'steps'} · kept on this device`}
+              </span>
             </div>
           </form>
 
           <div className="goal-form-note">
             <span className="micro">How it works</span>
             <p>
-              The map is a directional template, built locally. Finish a checkpoint, watch the
-              path light up. If the destination changes, regenerate it in one click.
+              The goal is the title. The steps are the plan. Each one becomes a checkpoint on
+              a single roadmap, spaced across your target date. Tick them off as you finish;
+              progress is saved locally.
             </p>
           </div>
         </section>
@@ -159,6 +254,7 @@ export function GoalsView() {
   const progress = goalProgress(goal)
   const complete = progress.pct === 100
   const remainingWeeks = weeksLeft(goal)
+  const nextStep = goal.steps.find((step) => !step.done)
 
   return (
     <div className="view">
@@ -168,14 +264,14 @@ export function GoalsView() {
           <h1 className="view-title">
             One goal,
             <br />
-            mapped.
+            one route.
           </h1>
         </div>
         <div className="view-side">
-          <span className="view-date">Auto-generated path</span>
+          <span className="view-date">Your roadmap</span>
           <p className="view-sub">
-            Four phases, twelve checkpoints. Each finished task moves the light one step closer
-            to the end of the line.
+            Every step you wrote, in order. Tick one off and the line moves closer to the
+            finish.
           </p>
         </div>
       </div>
@@ -185,12 +281,9 @@ export function GoalsView() {
           <div className="goal-summary-top">
             <span className="tag">
               <IconSpark size={11} />
-              Auto-generated map
+              Your roadmap
             </span>
             <div className="goal-actions">
-              <button className="text-btn is-quiet" onClick={regenerate}>
-                Regenerate
-              </button>
               <button className="text-btn is-quiet" onClick={newGoal}>
                 New goal
               </button>
@@ -222,11 +315,9 @@ export function GoalsView() {
             <span style={{ width: `${progress.pct}%` }} />
           </div>
           <p className="goal-progress-copy">
-            {progress.done} of {progress.total} checkpoints complete
+            {progress.done} of {progress.total} steps complete
             <span>·</span>
-            {complete
-              ? 'the line is lit end to end'
-              : `${progress.total - progress.done} checkpoints to go`}
+            {complete ? 'the route is complete' : `${progress.total - progress.done} steps to go`}
           </p>
         </div>
 
@@ -239,68 +330,55 @@ export function GoalsView() {
       <section className="panel goal-map-panel">
         <div className="panel-head">
           <div>
-            <p className="micro">The path</p>
-            <h2 className="panel-title">Foundation, build, practice, finish.</h2>
+            <p className="micro">The roadmap</p>
+            <h2 className="panel-title">Your steps, in order.</h2>
           </div>
           <span className="map-hint">
             <i />
-            Finish a phase to unlock the next
+            Tick off each step as you finish it
           </span>
         </div>
 
-        <div className="map-list">
-          {goal.milestones.map((milestone, index) => {
-            const state = milestoneState(goal, index)
-            const total = milestone.tasks.length
-            const done = milestone.tasks.filter((task) => task.done).length
-            const pct = total ? Math.round((done / total) * 100) : 0
+        <div className="roadmap">
+          {goal.steps.map((step, index) => {
+            const state = stepState(goal, index)
 
             return (
-              <div className={`milestone is-${state}`} key={milestone.id}>
-                <div className="map-rail">
-                  <span className="map-node">
-                    {state === 'done' ? <IconCheck size={12} /> : String(index + 1).padStart(2, '0')}
+              <div className={`roadmap-step is-${state}`} key={step.id}>
+                <div className="roadmap-rail">
+                  <span className="roadmap-node">
+                    {step.done ? <IconCheck size={12} /> : String(index + 1).padStart(2, '0')}
                   </span>
                 </div>
 
-                <div className="milestone-card">
-                  <div className="milestone-head">
+                <div className="roadmap-card">
+                  <div className="roadmap-head">
                     <span className="micro">
-                      {milestone.phase}
+                      STEP {String(index + 1).padStart(2, '0')}
                       <i> / </i>
-                      {milestone.weeks}
+                      {stepWindow(goal, index)}
                     </span>
-                    <span className="milestone-state">
-                      {state === 'done' ? 'complete' : state === 'active' ? 'in motion' : 'later'}
+                    <span className="roadmap-state">
+                      {state === 'done' ? 'complete' : state === 'active' ? 'in motion' : 'ahead'}
                     </span>
                   </div>
 
-                  <h3>{milestone.title}</h3>
+                  <h3>{step.title}</h3>
 
-                  <div className="task-list">
-                    {milestone.tasks.map((task) => (
-                      <button
-                        key={task.id}
-                        className={`task-row${task.done ? ' is-done' : ''}`}
-                        onClick={() => toggleTask(milestone.id, task.id)}
-                        aria-pressed={task.done}
-                        disabled={state === 'locked'}
-                      >
-                        <span className="task-box">
-                          {task.done ? <IconCheck size={9} /> : null}
-                        </span>
-                        <span className="task-title">{task.title}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="milestone-foot">
-                    <span>
-                      {done}/{total} checkpoints
+                  <div className="roadmap-foot">
+                    <button
+                      className="roadmap-check"
+                      onClick={() => toggleStep(step.id)}
+                      aria-pressed={step.done}
+                    >
+                      <span className="task-box">
+                        {step.done ? <IconCheck size={9} /> : null}
+                      </span>
+                      <span>{step.done ? 'Completed' : 'Mark complete'}</span>
+                    </button>
+                    <span className="roadmap-index">
+                      {index + 1} / {goal.steps.length}
                     </span>
-                    <div className="mini-track" aria-hidden="true">
-                      <i style={{ width: `${pct}%` }} />
-                    </div>
                   </div>
                 </div>
               </div>
@@ -313,7 +391,7 @@ export function GoalsView() {
             <IconSpark size={16} />
             <div>
               <p className="micro">Goal complete</p>
-              <p>You lit the whole line. Take a breath, then set the next one.</p>
+              <p>You walked the whole route. Take a breath, then set the next one.</p>
             </div>
             <button className="btn btn-primary small" onClick={newGoal}>
               Set a new goal
@@ -321,12 +399,8 @@ export function GoalsView() {
           </div>
         ) : (
           <div className="map-footer">
-            <span className="micro">Next checkpoint</span>
-            <p>
-              {goal.milestones
-                .flatMap((milestone) => milestone.tasks)
-                .find((task) => !task.done)?.title ?? 'All checkpoints complete.'}
-            </p>
+            <span className="micro">Next step</span>
+            <p>{nextStep?.title ?? 'All steps complete.'}</p>
           </div>
         )}
       </section>

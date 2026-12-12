@@ -1,78 +1,27 @@
-import type { Goal, Milestone } from '../types'
-import { addDays, parseDateInput, shortDate } from './format'
+import type { Goal, GoalStep } from '../types'
+import { addDays, dateInputValue, parseDateInput, shortDate } from './format'
 import { uid } from './id'
 
 const WEEK_MS = 7 * 86_400_000
+const MAX_STEPS = 24
 
-interface PhaseTemplate {
-  phase: string
-  title: string
-  tasks: (title: string, weeklyHours: number) => string[]
-}
-
-const PHASES: PhaseTemplate[] = [
-  {
-    phase: '01 · FOUNDATION',
-    title: 'Define the finish line',
-    tasks: (title, weeklyHours) => [
-      `Write the exact definition of done for “${title}”.`,
-      'List the three skills or resources this goal demands.',
-      `Block ${weeklyHours}h a week in your calendar for focused work.`,
-    ],
-  },
-  {
-    phase: '02 · BUILD',
-    title: 'Lay the groundwork',
-    tasks: (title) => [
-      `Break “${title}” into weekly checkpoints.`,
-      'Finish the first three deep-work sessions.',
-      'Find one reference point to measure yourself against.',
-    ],
-  },
-  {
-    phase: '03 · PRACTICE',
-    title: 'Do the deep work',
-    tasks: () => [
-      'Produce a rough first version.',
-      'Get honest feedback from someone who knows the field.',
-      'Fix the two biggest gaps in the work.',
-    ],
-  },
-  {
-    phase: '04 · FINISH',
-    title: 'Prove the outcome',
-    tasks: () => [
-      'Run one full dress rehearsal under real conditions.',
-      'Ship or present the final outcome.',
-      'Write a one-page retrospective and set the next goal.',
-    ],
-  },
-]
-
-export function createGoal(title: string, targetDate: string, weeklyHours: number): Goal {
+export function createGoal(
+  title: string,
+  stepTitles: string[],
+  targetDate: string,
+  weeklyHours: number,
+): Goal {
   const now = new Date()
-  const target = parseDateInput(targetDate)
-  const rawWeeks = Math.ceil((target.getTime() - now.getTime()) / WEEK_MS)
-  const totalWeeks = Math.min(24, Math.max(4, rawWeeks || 4))
-  const hours = Math.min(40, Math.max(1, Math.round(weeklyHours)))
-
-  const milestones: Milestone[] = PHASES.map((template, index) => {
-    const fromWeek = Math.floor((index * totalWeeks) / 4)
-    const toWeek = Math.max(fromWeek + 1, Math.floor(((index + 1) * totalWeeks) / 4))
-    const from = addDays(now, fromWeek * 7)
-    const to = addDays(now, Math.max(fromWeek, toWeek - 1) * 7 + 6)
-    return {
+  const hours = Math.min(40, Math.max(1, Math.round(weeklyHours) || 6))
+  const steps: GoalStep[] = stepTitles
+    .map((step) => step.trim())
+    .filter(Boolean)
+    .slice(0, MAX_STEPS)
+    .map((step) => ({
       id: uid(),
-      phase: template.phase,
-      title: template.title,
-      weeks: `WEEK ${fromWeek + 1}–${toWeek} · ${shortDate(from)} — ${shortDate(to)}`,
-      tasks: template.tasks(title.trim(), hours).map((task) => ({
-        id: uid(),
-        title: task,
-        done: false,
-      })),
-    }
-  })
+      title: step,
+      done: false,
+    }))
 
   return {
     id: uid(),
@@ -80,28 +29,24 @@ export function createGoal(title: string, targetDate: string, weeklyHours: numbe
     weeklyHours: hours,
     targetDate,
     createdAt: now.getTime(),
-    milestones,
+    steps,
   }
 }
 
 export function goalProgress(goal: Goal) {
-  const tasks = goal.milestones.flatMap((m) => m.tasks)
-  const done = tasks.filter((t) => t.done).length
+  const done = goal.steps.filter((step) => step.done).length
   return {
     done,
-    total: tasks.length,
-    pct: tasks.length ? Math.round((done / tasks.length) * 100) : 0,
+    total: goal.steps.length,
+    pct: goal.steps.length ? Math.round((done / goal.steps.length) * 100) : 0,
   }
 }
 
-export function milestoneState(goal: Goal, index: number): 'done' | 'active' | 'locked' {
-  const milestone = goal.milestones[index]
-  if (!milestone) return 'locked'
-  if (milestone.tasks.every((task) => task.done)) return 'done'
-  const previousDone = goal.milestones
-    .slice(0, index)
-    .every((m) => m.tasks.every((task) => task.done))
-  return previousDone ? 'active' : 'locked'
+export function stepState(goal: Goal, index: number): 'done' | 'active' | 'upcoming' {
+  const step = goal.steps[index]
+  if (!step || step.done) return 'done'
+  const firstOpen = goal.steps.findIndex((item) => !item.done)
+  return firstOpen === index ? 'active' : 'upcoming'
 }
 
 export function weeksLeft(goal: Goal): number {
@@ -111,4 +56,107 @@ export function weeksLeft(goal: Goal): number {
 
 export function targetLabel(goal: Goal): string {
   return shortDate(parseDateInput(goal.targetDate))
+}
+
+export function stepWindow(goal: Goal, index: number): string {
+  const stepCount = goal.steps.length
+  if (!stepCount) return ''
+  const totalWeeks = Math.min(
+    24,
+    Math.max(4, Math.ceil((parseDateInput(goal.targetDate).getTime() - goal.createdAt) / WEEK_MS)),
+  )
+  const fromWeek = Math.floor((index * totalWeeks) / stepCount)
+  const toWeek = Math.max(fromWeek + 1, Math.floor(((index + 1) * totalWeeks) / stepCount))
+  const start = new Date(goal.createdAt)
+  const from = addDays(start, fromWeek * 7)
+  const to = addDays(start, Math.max(fromWeek, toWeek - 1) * 7 + 6)
+  return `WEEK ${fromWeek + 1}–${toWeek} · ${shortDate(from)} — ${shortDate(to)}`
+}
+
+interface LegacyTask {
+  id?: string
+  title?: string
+  done?: boolean
+}
+
+interface LegacyMilestone {
+  id?: string
+  title?: string
+  tasks?: LegacyTask[]
+}
+
+interface LegacyGoal {
+  id?: string
+  title?: string
+  weeklyHours?: number
+  targetDate?: string
+  createdAt?: number
+  steps?: GoalStep[]
+  milestones?: LegacyMilestone[]
+}
+
+/**
+ * Older versions stored a generated map of milestones and tasks. Turn every
+ * existing checkpoint into a roadmap step so no progress is thrown away.
+ */
+export function migrateLegacyGoal(raw: unknown): Goal | null {
+  if (!raw || typeof raw !== 'object') return null
+  const legacy = raw as LegacyGoal
+
+  const steps: GoalStep[] = []
+  if (Array.isArray(legacy.steps)) {
+    for (const step of legacy.steps) {
+      if (!step || typeof step.title !== 'string' || !step.title.trim()) continue
+      steps.push({
+        id: typeof step.id === 'string' ? step.id : uid(),
+        title: step.title.trim(),
+        done: Boolean(step.done),
+      })
+    }
+  } else if (Array.isArray(legacy.milestones)) {
+    for (const milestone of legacy.milestones) {
+      if (!milestone) continue
+      const tasks = Array.isArray(milestone.tasks)
+        ? milestone.tasks.filter((task) => task && typeof task.title === 'string' && task.title.trim())
+        : []
+      if (tasks.length) {
+        for (const task of tasks) {
+          steps.push({
+            id: typeof task.id === 'string' ? task.id : uid(),
+            title: task.title!.trim(),
+            done: Boolean(task.done),
+          })
+        }
+      } else if (typeof milestone.title === 'string' && milestone.title.trim()) {
+        steps.push({
+          id: typeof milestone.id === 'string' ? milestone.id : uid(),
+          title: milestone.title.trim(),
+          done: false,
+        })
+      }
+    }
+  }
+
+  if (!steps.length) return null
+
+  return {
+    id: typeof legacy.id === 'string' ? legacy.id : uid(),
+    title:
+      typeof legacy.title === 'string' && legacy.title.trim()
+        ? legacy.title.trim()
+        : 'Untitled goal',
+    weeklyHours:
+      typeof legacy.weeklyHours === 'number'
+        ? Math.min(40, Math.max(1, Math.round(legacy.weeklyHours)))
+        : 6,
+    targetDate:
+      typeof legacy.targetDate === 'string'
+        ? legacy.targetDate
+        : dateInputValue(addDays(new Date(), 56)),
+    createdAt:
+      typeof legacy.createdAt === 'number' && Number.isFinite(legacy.createdAt)
+        ? legacy.createdAt
+        : Date.now(),
+    steps: steps.slice(0, MAX_STEPS),
+  }
 }

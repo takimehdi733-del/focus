@@ -22,18 +22,10 @@ export interface FocusSession {
   completed: boolean
 }
 
-export interface GoalTask {
+export interface GoalStep {
   id: string
   title: string
   done: boolean
-}
-
-export interface Milestone {
-  id: string
-  phase: string
-  title: string
-  weeks: string
-  tasks: GoalTask[]
 }
 
 export interface Goal {
@@ -42,7 +34,7 @@ export interface Goal {
   weeklyHours: number
   targetDate: string
   createdAt: number
-  milestones: Milestone[]
+  steps: GoalStep[]
 }
 
 export type View = 'focus' | 'insights' | 'goals'
