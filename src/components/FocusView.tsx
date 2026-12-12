@@ -46,12 +46,7 @@ export function FocusView({
         <CandlePanel />
       </div>
 
-      <SoundMixer
-        settings={sound.settings}
-        setSettings={sound.setSettings}
-        stopAll={sound.stopAll}
-        active={sound.active}
-      />
+      <SoundMixer sound={sound} />
     </div>
   )
 }

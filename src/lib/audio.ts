@@ -1,15 +1,22 @@
-export type NoiseColor = 'white' | 'pink' | 'brown' | 'green'
-export type NatureSound = 'rain' | 'wind' | 'ocean' | 'fire' | 'night'
+import type { NatureSound, NoiseColor, SoundTrack } from './soundLibrary'
+
+export type { NatureSound, NoiseColor } from './soundLibrary'
+
+export interface SampleStatus {
+  loading: boolean
+  error: string | null
+}
 
 interface NoiseState {
-  src: AudioBufferSourceNode
+  source: AudioBufferSourceNode
   gain: GainNode
-  color: NoiseColor
+  key: string
 }
 
 interface NatureState {
   key: string
   stops: Array<() => void>
+  group: GainNode
 }
 
 interface BinauralState {
@@ -27,56 +34,31 @@ interface IsoState {
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 
-function makeLoopData(color: 'white' | 'pink' | 'brown', sampleRate: number): Float32Array<ArrayBuffer> {
-  const seconds = 8
-  const fade = Math.floor(sampleRate * 0.5)
-  const len = Math.floor(sampleRate * seconds)
-  const raw = new Float32Array(len + fade)
+/**
+ * Blend the tail of a recording into its head so a buffer can loop without a
+ * click. This also hides the small encoder padding in MP3 previews.
+ */
+function makeSeamless(ctx: AudioContext, buffer: AudioBuffer, fadeSeconds = 1.4): AudioBuffer {
+  const fade = Math.min(
+    Math.floor(buffer.sampleRate * fadeSeconds),
+    Math.floor(buffer.length / 4),
+  )
+  if (fade < 64) return buffer
 
-  if (color === 'white') {
-    for (let i = 0; i < raw.length; i += 1) raw[i] = Math.random() * 2 - 1
-  } else if (color === 'pink') {
-    let b0 = 0
-    let b1 = 0
-    let b2 = 0
-    let b3 = 0
-    let b4 = 0
-    let b5 = 0
-    let b6 = 0
-    for (let i = 0; i < raw.length; i += 1) {
-      const white = Math.random() * 2 - 1
-      b0 = 0.99886 * b0 + white * 0.0555179
-      b1 = 0.99332 * b1 + white * 0.0750759
-      b2 = 0.969 * b2 + white * 0.153852
-      b3 = 0.8665 * b3 + white * 0.3104856
-      b4 = 0.55 * b4 + white * 0.5329522
-      b5 = -0.7616 * b5 - white * 0.016898
-      raw[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11
-      b6 = white * 0.115926
-    }
-  } else {
-    let last = 0
-    for (let i = 0; i < raw.length; i += 1) {
-      const white = Math.random() * 2 - 1
-      last = (last + 0.02 * white) / 1.02
-      raw[i] = last * 3.5
+  const length = buffer.length - fade
+  const out = ctx.createBuffer(buffer.numberOfChannels, length, buffer.sampleRate)
+
+  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+    const source = buffer.getChannelData(channel)
+    const target = out.getChannelData(channel)
+    target.set(source.subarray(0, length))
+    for (let i = 0; i < fade; i += 1) {
+      const t = i / fade
+      // Equal-power weights keep uncorrelated ambience from dipping at the seam.
+      target[i] = source[i] * Math.sqrt(t) + source[length + i] * Math.sqrt(1 - t)
     }
   }
 
-  // Crossfade the generated tail into the head so the loop point is seamless.
-  const out = new Float32Array(len)
-  for (let i = 0; i < fade; i += 1) {
-    const t = i / fade
-    out[i] = raw[i] * t + raw[len + i] * (1 - t)
-  }
-  out.set(raw.subarray(fade, len), fade)
-
-  let peak = 0
-  for (let i = 0; i < out.length; i += 1) peak = Math.max(peak, Math.abs(out[i]))
-  if (peak > 0) {
-    const scale = 0.72 / peak
-    for (let i = 0; i < out.length; i += 1) out[i] *= scale
-  }
   return out
 }
 
@@ -86,13 +68,17 @@ class SoundEngine {
   private masterVolume = 0.7
   private noise: NoiseState | null = null
   private noiseVolume = 0.5
-  private natureGain: GainNode | null = null
+  private noiseRequest = 0
   private nature: NatureState | null = null
-  private natureVolume = 0.5
+  private natureVolume = 0.6
+  private natureRequest = 0
   private binaural: BinauralState | null = null
   private iso: IsoState | null = null
   private buffers = new Map<string, AudioBuffer>()
-  private burstBuffer: AudioBuffer | null = null
+  private pendingBuffers = new Map<string, Promise<AudioBuffer>>()
+  private loadPending = 0
+  private statusState: SampleStatus = { loading: false, error: null }
+  private statusListeners = new Set<(status: SampleStatus) => void>()
 
   private ensure(): AudioContext {
     if (!this.ctx) {
@@ -114,6 +100,33 @@ class SoundEngine {
     return this.ctx
   }
 
+  subscribeStatus(listener: (status: SampleStatus) => void): () => void {
+    this.statusListeners.add(listener)
+    listener(this.statusState)
+    return () => {
+      this.statusListeners.delete(listener)
+    }
+  }
+
+  private updateStatus(patch: Partial<SampleStatus>) {
+    this.statusState = { ...this.statusState, ...patch }
+    for (const listener of this.statusListeners) listener(this.statusState)
+  }
+
+  private beginLoad() {
+    this.loadPending += 1
+    this.updateStatus({ loading: true, error: null })
+  }
+
+  private endLoad() {
+    this.loadPending = Math.max(0, this.loadPending - 1)
+    this.updateStatus({ loading: this.loadPending > 0 })
+  }
+
+  private failLoad(message: string) {
+    this.updateStatus({ error: message })
+  }
+
   setMaster(value: number) {
     this.masterVolume = clamp01(value)
     if (this.ctx && this.master) {
@@ -121,294 +134,217 @@ class SoundEngine {
     }
   }
 
-  private noiseBuffer(color: NoiseColor): AudioBuffer {
-    const key = color === 'green' ? 'pink' : color
-    const cached = this.buffers.get(key)
-    if (cached) return cached
-    const ctx = this.ensure()
-    const data = makeLoopData(key, ctx.sampleRate)
-    const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate)
-    buffer.copyToChannel(data, 0)
-    this.buffers.set(key, buffer)
-    return buffer
+  private getBuffer(track: SoundTrack): Promise<AudioBuffer> {
+    const cached = this.buffers.get(track.url)
+    if (cached) return Promise.resolve(cached)
+
+    const inFlight = this.pendingBuffers.get(track.url)
+    if (inFlight) return inFlight
+
+    const task = this.loadBuffer(track).finally(() => {
+      this.pendingBuffers.delete(track.url)
+    })
+    this.pendingBuffers.set(track.url, task)
+    return task
   }
 
-  setNoise(enabled: boolean, color: NoiseColor, volume: number) {
+  private async loadBuffer(track: SoundTrack): Promise<AudioBuffer> {
+    const ctx = this.ensure()
+    this.beginLoad()
+    try {
+      const response = await fetch(track.url, { cache: 'force-cache' })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const bytes = await response.arrayBuffer()
+      const decoded = await ctx.decodeAudioData(bytes)
+      const loop = makeSeamless(ctx, decoded)
+      this.buffers.set(track.url, loop)
+      return loop
+    } catch (error) {
+      this.failLoad(`Could not load “${track.title}”. Check your connection.`)
+      throw error
+    } finally {
+      this.endLoad()
+    }
+  }
+
+  setNoise(enabled: boolean, color: NoiseColor, volume: number, track: SoundTrack) {
     this.noiseVolume = clamp01(volume)
     if (!enabled) {
       this.stopNoise()
       return
     }
+
     const ctx = this.ensure()
     if (!this.master) return
 
+    const key = `${color}:${track.url}`
     if (this.noise) {
-      this.noise.gain.gain.setTargetAtTime(
-        this.noiseVolume * 0.3,
-        ctx.currentTime,
-        0.08,
-      )
-      if (this.noise.color === color) return
+      this.noise.gain.gain.setTargetAtTime(this.noiseVolume * 0.85, ctx.currentTime, 0.1)
+      if (this.noise.key === key) return
       this.stopNoise()
     }
 
-    const src = ctx.createBufferSource()
-    src.buffer = this.noiseBuffer(color)
-    src.loop = true
+    const request = ++this.noiseRequest
+    this.getBuffer(track)
+      .then((buffer) => {
+        const live = this.ctx
+        const master = this.master
+        if (!live || !master || request !== this.noiseRequest) return
 
-    const gain = ctx.createGain()
-    gain.gain.value = 0
+        const source = live.createBufferSource()
+        source.buffer = buffer
+        source.loop = true
 
-    let tail: AudioNode = src
-    if (color === 'green') {
-      const high = ctx.createBiquadFilter()
-      high.type = 'highpass'
-      high.frequency.value = 220
-      const low = ctx.createBiquadFilter()
-      low.type = 'lowpass'
-      low.frequency.value = 1800
-      low.Q.value = 0.4
-      src.connect(high)
-      high.connect(low)
-      tail = low
-    } else if (color === 'brown') {
-      const high = ctx.createBiquadFilter()
-      high.type = 'highpass'
-      high.frequency.value = 28
-      src.connect(high)
-      tail = high
-    }
-
-    tail.connect(gain)
-    gain.connect(this.master)
-    src.start()
-    gain.gain.setTargetAtTime(this.noiseVolume * 0.3, ctx.currentTime, 0.25)
-    this.noise = { src, gain, color }
+        const gain = live.createGain()
+        gain.gain.value = 0
+        source.connect(gain)
+        gain.connect(master)
+        source.start()
+        gain.gain.setTargetAtTime(this.noiseVolume * 0.85, live.currentTime, 0.35)
+        this.noise = { source, gain, key }
+      })
+      .catch(() => {
+        // The status listener already carries the error.
+      })
   }
 
   private stopNoise() {
+    this.noiseRequest += 1
     const current = this.noise
     this.noise = null
-    if (!current || !this.ctx) return
-    const t = this.ctx.currentTime
-    current.gain.gain.cancelScheduledValues(t)
-    current.gain.gain.setTargetAtTime(0, t, 0.1)
+    const ctx = this.ctx
+    if (!current || !ctx) return
+
+    const now = ctx.currentTime
+    current.gain.gain.cancelScheduledValues(now)
+    current.gain.gain.setTargetAtTime(0, now, 0.12)
     window.setTimeout(() => {
       try {
-        current.src.stop()
-        current.gain.disconnect()
+        current.source.stop()
       } catch {
         // already stopped
       }
-    }, 400)
+      try {
+        current.gain.disconnect()
+      } catch {
+        // already disconnected
+      }
+    }, 500)
   }
 
-  setNature(sounds: NatureSound[], volume: number) {
+  setNature(
+    sounds: NatureSound[],
+    volume: number,
+    tracks: Partial<Record<NatureSound, SoundTrack>>,
+  ) {
     this.natureVolume = clamp01(volume)
     if (sounds.length === 0) {
       this.clearNature()
       return
     }
-    this.ensure()
+
+    const ctx = this.ensure()
     if (!this.master) return
 
-    const key = [...sounds].sort().join('|')
+    const key = [...sounds]
+      .sort()
+      .map((sound) => `${sound}:${tracks[sound]?.url ?? ''}`)
+      .join('|')
+
     if (this.nature?.key === key) {
-      if (this.natureGain) {
-        this.natureGain.gain.setTargetAtTime(
-          this.natureVolume * 0.6,
-          this.ctx!.currentTime,
-          0.15,
-        )
-      }
+      this.nature.group.gain.setTargetAtTime(
+        this.natureVolume * 0.8,
+        ctx.currentTime,
+        0.2,
+      )
       return
     }
 
     this.clearNature()
-    this.buildNature(sounds)
+    this.buildNature(sounds, tracks, key)
   }
 
   private clearNature() {
+    this.natureRequest += 1
     const current = this.nature
     this.nature = null
-    if (!current) return
-    for (const stop of current.stops) {
-      try {
-        stop()
-      } catch {
-        // node already gone
+    const ctx = this.ctx
+    if (!current || !ctx) return
+
+    const now = ctx.currentTime
+    current.group.gain.cancelScheduledValues(now)
+    current.group.gain.setTargetAtTime(0, now, 0.15)
+    window.setTimeout(() => {
+      for (const stop of current.stops) {
+        try {
+          stop()
+        } catch {
+          // already stopped
+        }
       }
-    }
+      try {
+        current.group.disconnect()
+      } catch {
+        // already disconnected
+      }
+    }, 500)
   }
 
-  private buildNature(sounds: NatureSound[]) {
+  private buildNature(
+    sounds: NatureSound[],
+    tracks: Partial<Record<NatureSound, SoundTrack>>,
+    key: string,
+  ) {
     const ctx = this.ctx
     const master = this.master
     if (!ctx || !master) return
 
-    if (!this.natureGain) {
-      this.natureGain = ctx.createGain()
-      this.natureGain.gain.value = 0
-      this.natureGain.connect(master)
-    }
-    this.natureGain.gain.setTargetAtTime(this.natureVolume * 0.6, ctx.currentTime, 0.3)
+    const group = ctx.createGain()
+    group.gain.value = 0
+    group.connect(master)
 
     const stops: Array<() => void> = []
-    const destination = this.natureGain
+    const request = this.natureRequest
+    this.nature = { key, stops, group }
+    group.gain.setTargetAtTime(this.natureVolume * 0.8, ctx.currentTime, 0.35)
 
-    const addLoop = (
-      color: NoiseColor,
-      gainValue: number,
-      filters: Array<{ type: BiquadFilterType; frequency: number; q?: number }>,
-    ) => {
-      const src = ctx.createBufferSource()
-      src.buffer = this.noiseBuffer(color)
-      src.loop = true
-      let node: AudioNode = src
-      for (const f of filters) {
-        const filter = ctx.createBiquadFilter()
-        filter.type = f.type
-        filter.frequency.value = f.frequency
-        if (f.q) filter.Q.value = f.q
-        node.connect(filter)
-        node = filter
-      }
-      const gain = ctx.createGain()
-      gain.gain.value = gainValue
-      node.connect(gain)
-      gain.connect(destination)
-      src.start()
-      stops.push(() => {
-        src.stop()
-        gain.disconnect()
-      })
-    }
+    for (const sound of sounds) {
+      const track = tracks[sound]
+      if (!track) continue
 
-    if (sounds.includes('rain')) {
-      addLoop('pink', 0.5, [
-        { type: 'highpass', frequency: 650 },
-        { type: 'lowpass', frequency: 9500 },
-      ])
-    }
-    if (sounds.includes('wind')) {
-      addLoop('brown', 0.55, [
-        { type: 'lowpass', frequency: 720, q: 0.7 },
-        { type: 'highpass', frequency: 45 },
-      ])
-    }
-    if (sounds.includes('ocean')) {
-      addLoop('brown', 0.5, [
-        { type: 'lowpass', frequency: 620 },
-        { type: 'highpass', frequency: 35 },
-      ])
-    }
-    if (sounds.includes('fire')) {
-      addLoop('brown', 0.28, [
-        { type: 'lowpass', frequency: 1400 },
-        { type: 'highpass', frequency: 60 },
-      ])
-    }
-    if (sounds.includes('night')) {
-      addLoop('pink', 0.16, [
-        { type: 'lowpass', frequency: 900 },
-        { type: 'highpass', frequency: 120 },
-      ])
-    }
+      this.getBuffer(track)
+        .then((buffer) => {
+          const live = this.ctx
+          if (!live || request !== this.natureRequest) return
 
-    if (sounds.includes('ocean') || sounds.includes('wind')) {
-      const lfo = ctx.createOscillator()
-      lfo.frequency.value = 0.07
-      const depth = ctx.createGain()
-      depth.gain.value = 0.22
-      lfo.connect(depth)
-      const swell = ctx.createGain()
-      swell.gain.value = 0.82
-      depth.connect(swell.gain)
-      swell.connect(destination)
-      // A slow sub layer that gives the sea/wind some breathing room.
-      const sub = ctx.createBufferSource()
-      sub.buffer = this.noiseBuffer('brown')
-      sub.loop = true
-      const subFilter = ctx.createBiquadFilter()
-      subFilter.type = 'lowpass'
-      subFilter.frequency.value = 260
-      const subGain = ctx.createGain()
-      subGain.gain.value = 0.16
-      sub.connect(subFilter)
-      subFilter.connect(subGain)
-      subGain.connect(swell)
-      lfo.start()
-      sub.start()
-      stops.push(() => {
-        lfo.stop()
-        sub.stop()
-        depth.disconnect()
-        subGain.disconnect()
-        swell.disconnect()
-      })
+          const source = live.createBufferSource()
+          source.buffer = buffer
+          source.loop = true
+
+          const gain = live.createGain()
+          gain.gain.value = 0
+          source.connect(gain)
+          gain.connect(group)
+          source.start()
+          gain.gain.setTargetAtTime(track.gain, live.currentTime, 0.4)
+
+          stops.push(() => {
+            try {
+              source.stop()
+            } catch {
+              // already stopped
+            }
+            try {
+              gain.disconnect()
+            } catch {
+              // already disconnected
+            }
+          })
+        })
+        .catch(() => {
+          // The status listener already carries the error.
+        })
     }
-
-    const burst = (freq: number, q: number, duration: number, level: number) => {
-      const live = this.ctx
-      const dest = this.natureGain
-      if (!live || !dest) return
-      if (!this.burstBuffer) {
-        const data = new Float32Array(Math.floor(live.sampleRate * 1.5))
-        for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1
-        this.burstBuffer = live.createBuffer(1, data.length, live.sampleRate)
-        this.burstBuffer.copyToChannel(data, 0)
-      }
-      const src = live.createBufferSource()
-      src.buffer = this.burstBuffer
-      const filter = live.createBiquadFilter()
-      filter.type = 'bandpass'
-      filter.frequency.value = freq
-      filter.Q.value = q
-      const gain = live.createGain()
-      const now = live.currentTime
-      gain.gain.setValueAtTime(0, now)
-      gain.gain.linearRampToValueAtTime(level, now + 0.004)
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
-      src.connect(filter)
-      filter.connect(gain)
-      gain.connect(dest)
-      src.start(now, Math.random() * 0.8)
-      src.stop(now + duration + 0.05)
-    }
-
-    const wantsRain = sounds.includes('rain')
-    const wantsFire = sounds.includes('fire')
-    const wantsNight = sounds.includes('night')
-
-    if (wantsRain || wantsFire || wantsNight) {
-      const timer = window.setInterval(() => {
-        if (wantsRain && Math.random() < 0.55) {
-          burst(900 + Math.random() * 4200, 2.2, 0.03 + Math.random() * 0.09, 0.018 + Math.random() * 0.03)
-        }
-        if (wantsFire && Math.random() < 0.4) {
-          burst(350 + Math.random() * 1800, 1.2, 0.015 + Math.random() * 0.05, 0.02 + Math.random() * 0.035)
-        }
-        if (wantsNight && Math.random() < 0.22) {
-          for (let pulse = 0; pulse < 3; pulse += 1) {
-            const osc = ctx.createOscillator()
-            const g = ctx.createGain()
-            const t = ctx.currentTime + pulse * 0.055
-            osc.type = 'sine'
-            osc.frequency.value = 3800 + Math.random() * 500
-            g.gain.setValueAtTime(0, t)
-            g.gain.linearRampToValueAtTime(0.006, t + 0.008)
-            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045)
-            osc.connect(g)
-            g.connect(destination)
-            osc.start(t)
-            osc.stop(t + 0.06)
-          }
-        }
-      }, 220)
-      stops.push(() => window.clearInterval(timer))
-    }
-
-    this.nature = { key: [...sounds].sort().join('|'), stops }
   }
 
   setBinaural(enabled: boolean, carrier: number, beat: number, volume: number) {

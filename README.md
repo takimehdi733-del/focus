@@ -27,7 +27,7 @@ History, goals, and sound settings live in `localStorage`, which is scoped to th
 - **Timer** — presets or a custom length, with a deadline candle that burns down as the clock runs out.
 - **Chrono** — an untracked stopwatch for open-ended work.
 - **Flowtime** — start, work until you naturally stop, then log the block. Insights compare the average uninterrupted block week over week.
-- **Sound room** — synthesized in the browser with the Web Audio API: white/pink/brown/green noise, layered rain, wind, ocean, fire and night, binaural beats, and isochronic tones. No audio files, no accounts.
+- **Sound room** — CC0 field recordings from Freesound for white/pink/brown/green noise and layered rain, wind, ocean, fire and night, plus binaural beats and isochronic tones generated in the browser. Add a free Freesound API key in the app to search and swap in other CC0 recordings. No accounts required.
 - **Goal map** — a locally generated four-phase, twelve-checkpoint path. Finish a phase to unlock the next; progress is saved on your device.
 - **Insights** — weekly totals, average flow block, longest block, streak, eight-week heatmap, and a session log.
 
@@ -38,6 +38,21 @@ History, goals, and sound settings live in `localStorage`, which is scoped to th
 - Binaural beats need headphones. Isochronic tones do not.
 - Timer and flow sessions are logged. Chrono is deliberately not counted.
 - Sample history can be loaded from Insights to preview the charts; it replaces current history.
+- The bundled sound loops are stored under `public/sounds/` so the app works offline after the first load. An optional Freesound API key is kept in `localStorage` only.
+
+## Sound credits
+
+The bundled loops are CC0 recordings from [Freesound](https://freesound.org/), trimmed and loudness-normalized:
+
+- White noise — [Timbre, sound 843519](https://freesound.org/people/Timbre/sounds/843519/)
+- Pink noise — [JarredGibb, sound 249314](https://freesound.org/people/JarredGibb/sounds/249314/)
+- Brown noise — [Hinoirocks, sound 242513](https://freesound.org/people/Hinoirocks/sounds/242513/)
+- Green noise — band-passed version of the JarredGibb CC0 pink noise above
+- Rain — [richwise, sound 584945](https://freesound.org/people/richwise/sounds/584945/)
+- Wind — [NomadApe, sound 444921](https://freesound.org/people/NomadApe/sounds/444921/)
+- Ocean — [PospecStudio, sound 621786](https://freesound.org/people/PospecStudio/sounds/621786/)
+- Fire — [NickTayloe, sound 813328](https://freesound.org/people/NickTayloe/sounds/813328/)
+- Night — [Nox_Sound, sound 637083](https://freesound.org/people/Nox_Sound/sounds/637083/)
 
 ## Stack
 

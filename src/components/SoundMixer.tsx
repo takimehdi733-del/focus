@@ -1,11 +1,13 @@
-import type { Dispatch, SetStateAction } from 'react'
-import type { NatureSound, NoiseColor } from '../lib/audio'
+import type { useSound } from '../hooks/useSound'
 import {
   BINAURAL_PRESETS,
   NATURE_SOUNDS,
   NOISE_COLORS,
 } from '../hooks/useSound'
-import type { SoundSettings } from '../hooks/useSound'
+import type { NatureSound, NoiseColor } from '../lib/audio'
+import { NATURE_TRACKS, NOISE_TRACKS } from '../lib/soundLibrary'
+import type { ActiveTrack } from './FreesoundLibrary'
+import { FreesoundLibrary } from './FreesoundLibrary'
 import { IconHeadphones } from './Icons'
 
 function Range({
@@ -77,17 +79,18 @@ function Switch({
   )
 }
 
-export function SoundMixer({
-  settings,
-  setSettings,
-  stopAll,
-  active,
-}: {
-  settings: SoundSettings
-  setSettings: Dispatch<SetStateAction<SoundSettings>>
-  stopAll: () => void
-  active: boolean
-}) {
+export function SoundMixer({ sound }: { sound: ReturnType<typeof useSound> }) {
+  const {
+    settings,
+    setSettings,
+    stopAll,
+    active,
+    sampleStatus,
+    applyTrack,
+    resetTrack,
+    resetAllTracks,
+  } = sound
+
   const toggleNoise = (color: NoiseColor) => {
     setSettings((prev) => {
       const same = prev.noise.on && prev.noise.color === color
@@ -105,12 +108,12 @@ export function SoundMixer({
     }))
   }
 
-  const toggleNature = (sound: NatureSound) => {
+  const toggleNature = (soundId: NatureSound) => {
     setSettings((prev) => {
-      const has = prev.nature.sounds.includes(sound)
+      const has = prev.nature.sounds.includes(soundId)
       const sounds = has
-        ? prev.nature.sounds.filter((item) => item !== sound)
-        : [...prev.nature.sounds, sound]
+        ? prev.nature.sounds.filter((item) => item !== soundId)
+        : [...prev.nature.sounds, soundId]
       return {
         ...prev,
         nature: { ...prev.nature, sounds, on: sounds.length > 0 },
@@ -135,6 +138,32 @@ export function SoundMixer({
   const binaural = settings.binaural
   const beatLow = Math.max(20, Math.round(binaural.carrier - binaural.beat / 2))
   const beatHigh = Math.round(binaural.carrier + binaural.beat / 2)
+
+  const noiseTrack =
+    settings.custom[settings.noise.color] ?? NOISE_TRACKS[settings.noise.color]
+  const natureTracks = settings.nature.sounds.map((id) => ({
+    id,
+    track: settings.custom[id] ?? NATURE_TRACKS[id],
+    custom: Boolean(settings.custom[id]),
+  }))
+
+  const activeTracks: ActiveTrack[] = []
+  if (settings.noise.on) {
+    activeTracks.push({
+      slot: settings.noise.color,
+      track: noiseTrack,
+      custom: Boolean(settings.custom[settings.noise.color]),
+    })
+  }
+  if (settings.nature.on) {
+    for (const item of natureTracks) {
+      activeTracks.push({
+        slot: item.id,
+        track: item.track,
+        custom: item.custom,
+      })
+    }
+  }
 
   return (
     <section className="panel sound-panel" id="sound" aria-labelledby="sound-heading">
@@ -189,6 +218,23 @@ export function SoundMixer({
           <p className="group-hint">
             {NOISE_COLORS.find((color) => color.id === settings.noise.color)?.hint}
           </p>
+          <p
+            className="track-line"
+            title={`${noiseTrack.title} by ${noiseTrack.author} · CC0`}
+          >
+            <span>
+              {noiseTrack.title} · {noiseTrack.author}
+            </span>
+            {settings.custom[settings.noise.color] ? (
+              <button
+                type="button"
+                className="track-reset"
+                onClick={() => resetTrack(settings.noise.color)}
+              >
+                reset
+              </button>
+            ) : null}
+          </p>
           <Range
             label="Level"
             value={settings.noise.volume}
@@ -212,18 +258,28 @@ export function SoundMixer({
             <Switch on={settings.nature.on} label="Natural sounds" onChange={toggleNatureSwitch} />
           </div>
           <div className="chips">
-            {NATURE_SOUNDS.map((sound) => (
+            {NATURE_SOUNDS.map((soundItem) => (
               <button
-                key={sound.id}
-                className={`chip${settings.nature.sounds.includes(sound.id) ? ' is-on' : ''}`}
-                onClick={() => toggleNature(sound.id)}
-                aria-pressed={settings.nature.sounds.includes(sound.id)}
+                key={soundItem.id}
+                className={`chip${settings.nature.sounds.includes(soundItem.id) ? ' is-on' : ''}`}
+                onClick={() => toggleNature(soundItem.id)}
+                aria-pressed={settings.nature.sounds.includes(soundItem.id)}
               >
-                {sound.label}
+                {soundItem.label}
               </button>
             ))}
           </div>
           <p className="group-hint">Layer as many as you like.</p>
+          <p
+            className="track-line"
+            title={natureTracks
+              .map((item) => `${item.track.title} by ${item.track.author}`)
+              .join(' · ')}
+          >
+            {natureTracks.length === 0
+              ? 'Choose a recording.'
+              : natureTracks.map((item) => item.track.title).join(' · ')}
+          </p>
           <Range
             label="Level"
             value={settings.nature.volume}
@@ -402,11 +458,30 @@ export function SoundMixer({
         </div>
       </div>
 
+      {sampleStatus.loading || sampleStatus.error ? (
+        <div className="sound-status" role="status" aria-live="polite">
+          {sampleStatus.loading ? <span>Loading Freesound recordings…</span> : null}
+          {sampleStatus.error ? (
+            <span className="sound-error">{sampleStatus.error}</span>
+          ) : null}
+        </div>
+      ) : null}
+
+      <FreesoundLibrary
+        activeTracks={activeTracks}
+        custom={settings.custom}
+        master={settings.master}
+        onApply={applyTrack}
+        onReset={resetTrack}
+        onResetAll={resetAllTracks}
+      />
+
       <div className="sound-note">
         <IconHeadphones />
         <p>
-          Binaural beats need headphones. Everything is synthesized in your browser — no files,
-          no accounts, no autoplay.
+          The bundled loops are CC0 field recordings from Freesound. Binaural beats need
+          headphones; binaural and isochronic tones are generated in your browser. Add a
+          free Freesound API key above to swap in any CC0 recording.
         </p>
       </div>
     </section>
