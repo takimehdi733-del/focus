@@ -2,6 +2,8 @@
 
 A quiet, local-first focus room. Strictly black and white, with a moving 3D particle mesh behind everything.
 
+Live: https://takimehdi733-del.github.io/focus/
+
 ## Run
 
 ```bash
