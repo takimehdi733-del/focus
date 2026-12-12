@@ -1,0 +1,44 @@
+# VANTA
+
+A quiet, local-first focus room. Strictly black and white, with a moving 3D particle mesh behind everything.
+
+## Run
+
+```bash
+npm install
+npm run dev
+```
+
+Build for production with `npm run build`, preview with `npm run preview`.
+
+## Deploy to GitHub Pages
+
+Every push to `main` builds and deploys through GitHub Actions (`.github/workflows/deploy.yml`).
+
+First time only: open the repository on GitHub, go to **Settings → Pages**, and set **Source** to **GitHub Actions**. Then push to `main` or run the workflow manually from the Actions tab.
+
+The app is built with a relative base, so it works at both a root domain and a project path such as `https://<user>.github.io/<repo>/`.
+
+History, goals, and sound settings live in `localStorage`, which is scoped to the exact origin. Data from your local `localhost` session does not carry over to the hosted site.
+
+
+## What is inside
+
+- **Timer** — presets or a custom length, with a deadline candle that burns down as the clock runs out.
+- **Chrono** — an untracked stopwatch for open-ended work.
+- **Flowtime** — start, work until you naturally stop, then log the block. Insights compare the average uninterrupted block week over week.
+- **Sound room** — synthesized in the browser with the Web Audio API: white/pink/brown/green noise, layered rain, wind, ocean, fire and night, binaural beats, and isochronic tones. No audio files, no accounts.
+- **Goal map** — a locally generated four-phase, twelve-checkpoint path. Finish a phase to unlock the next; progress is saved on your device.
+- **Insights** — weekly totals, average flow block, longest block, streak, eight-week heatmap, and a session log.
+
+## Good to know
+
+- Everything is stored in `localStorage`. There is no server, auth, or telemetry.
+- Sound switches reset to off on reload so the browser never autoplays audio. Volumes and presets persist.
+- Binaural beats need headphones. Isochronic tones do not.
+- Timer and flow sessions are logged. Chrono is deliberately not counted.
+- Sample history can be loaded from Insights to preview the charts; it replaces current history.
+
+## Stack
+
+React 19, TypeScript, Vite, raw WebGL for the mesh, Web Audio for sound. No chart, animation, or audio libraries.
