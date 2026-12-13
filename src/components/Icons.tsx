@@ -92,6 +92,34 @@ export function IconSpark({ size = 13 }: IconProps) {
   )
 }
 
+export function IconSliders({ size = 13 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" fill="none" aria-hidden="true">
+      <path
+        d="M2 4h3.2M8.2 4H12M2 10h2.2M7.2 10H12"
+        stroke="currentColor"
+        strokeWidth="1"
+        strokeLinecap="round"
+      />
+      <circle cx="6.8" cy="4" r="1.4" stroke="currentColor" strokeWidth="1" />
+      <circle cx="5.8" cy="10" r="1.4" stroke="currentColor" strokeWidth="1" />
+    </svg>
+  )
+}
+
+export function IconClose({ size = 12 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 12 12" fill="none" aria-hidden="true">
+      <path
+        d="M3 3l6 6M9 3 3 9"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
 export function IconTarget({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">

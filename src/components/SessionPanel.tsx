@@ -1,17 +1,20 @@
+import { useRef, useState } from 'react'
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react'
 import { useSession } from '../session/SessionProvider'
-import { formatClock } from '../lib/format'
-import type { Mode } from '../types'
-import { IconPause, IconPlay, IconReset } from './Icons'
+import { formatClock, formatDuration } from '../lib/format'
+import type { DisplaySettings, Mode } from '../types'
+import { MODE_LABELS } from '../lib/modes'
+import { SessionModes } from './SessionModes'
+import { SessionControls } from './SessionControls'
 
-const MODES: Array<{ id: Mode; label: string }> = [
-  { id: 'timer', label: 'Timer' },
-  { id: 'chrono', label: 'Chrono' },
-  { id: 'flow', label: 'Flowtime' },
-]
-
-const PRESETS = [15, 25, 50, 90]
 const RADIUS = 136
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
+const DIAL_MIN = 1
+const DIAL_MAX = 240
+const TICKS = Array.from({ length: 16 }, (_, index) => index)
 
 const MODE_COPY: Record<Mode, string> = {
   timer: 'The candle burns with the clock. One task, one deadline.',
@@ -19,51 +22,63 @@ const MODE_COPY: Record<Mode, string> = {
   flow: 'Stop when you naturally need a break. Your block length becomes the baseline.',
 }
 
-export function SessionPanel() {
+const dialPoint = (radius: number, angle: number) => ({
+  x: 150 + radius * Math.sin(angle),
+  y: 150 - radius * Math.cos(angle),
+})
+
+export function SessionPanel({
+  display,
+  allowTaskEdit = false,
+  candleVisible = true,
+}: {
+  display: DisplaySettings
+  allowTaskEdit?: boolean
+  candleVisible?: boolean
+}) {
   const {
     state,
     remaining,
     elapsed,
     progress,
-    canLogFlow,
-    toggle,
-    reset,
-    setMode,
     setDuration,
-    logFlow,
+    setTask,
   } = useSession()
 
-  const minutes = state.durationMs / 60_000
+  const ringRef = useRef<HTMLDivElement>(null)
+  const dragPointer = useRef<number | null>(null)
+  const [dragMinutes, setDragMinutes] = useState<number | null>(null)
+
   const running = state.status === 'running'
   const paused = state.status === 'paused'
   const done = state.status === 'done'
   const isTimer = state.mode === 'timer'
-  const display = isTimer ? remaining : elapsed
+  const adjustable = isTimer && state.status === 'idle'
+  const minutes = dragMinutes ?? state.durationMs / 60_000
+  const displayMs =
+    dragMinutes !== null ? dragMinutes * 60_000 : isTimer ? remaining : elapsed
 
-  const commitDraft = (raw: string, input: HTMLInputElement) => {
-    const value = Number(raw)
-    if (Number.isFinite(value) && value >= 1 && value <= 480) {
-      setDuration(value * 60_000)
-    } else {
-      input.value = String(Math.round(state.durationMs / 60_000))
-    }
-  }
+  const dialFraction = Math.min(1, Math.max(0, minutes / DIAL_MAX))
+  const dialAngle = dialFraction * Math.PI * 2
+  const handle = dialPoint(RADIUS, dialAngle)
 
-  const label = isTimer
-    ? done
-      ? 'Burned out'
+  const label = dragMinutes !== null
+    ? 'Setting'
+    : isTimer
+      ? done
+        ? 'Burned out'
+        : running
+          ? 'Focusing'
+          : paused
+            ? 'Paused'
+            : 'Ready'
       : running
-        ? 'Focusing'
+        ? state.mode === 'flow'
+          ? 'Flowing'
+          : 'Running'
         : paused
-          ? 'Paused'
+          ? 'On hold'
           : 'Ready'
-    : running
-      ? state.mode === 'flow'
-        ? 'Flowing'
-        : 'Running'
-      : paused
-        ? 'On hold'
-        : 'Ready'
 
   const statusClass = done
     ? 'is-done'
@@ -73,66 +88,96 @@ export function SessionPanel() {
         ? 'is-running'
         : 'is-idle'
 
-  const primaryLabel = done
-    ? 'New session'
-    : running
-      ? 'Pause'
-      : paused
-        ? 'Resume'
-        : 'Start'
-
   const angle = progress * Math.PI * 2
-  const dotX = 150 + RADIUS * Math.cos(angle)
-  const dotY = 150 + RADIUS * Math.sin(angle)
+  const dot = dialPoint(RADIUS, angle)
   const showDot = isTimer && (running || paused) && progress > 0.004 && progress < 0.999
+
+  const minutesFromPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = ringRef.current?.getBoundingClientRect()
+    if (!rect) return null
+
+    const dx = event.clientX - (rect.left + rect.width / 2)
+    const dy = event.clientY - (rect.top + rect.height / 2)
+    const ringRadius = (Math.min(rect.width, rect.height) * RADIUS) / 300
+    const tolerance = Math.max(30, rect.width * 0.13)
+
+    if (Math.abs(Math.hypot(dx, dy) - ringRadius) > tolerance) return null
+
+    let pointerAngle = Math.atan2(dy, dx) + Math.PI / 2
+    if (pointerAngle < 0) pointerAngle += Math.PI * 2
+
+    const value = (pointerAngle / (Math.PI * 2)) * DIAL_MAX
+    return Math.max(DIAL_MIN, Math.min(DIAL_MAX, Math.round(value)))
+  }
+
+  const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!adjustable) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+
+    const value = minutesFromPointer(event)
+    if (value === null) return
+
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragPointer.current = event.pointerId
+    setDragMinutes(value)
+  }
+
+  const moveDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragPointer.current !== event.pointerId) return
+    const value = minutesFromPointer(event)
+    if (value !== null) setDragMinutes(value)
+  }
+
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>, commit: boolean) => {
+    if (dragPointer.current !== event.pointerId) return
+
+    const value = commit ? minutesFromPointer(event) ?? dragMinutes : null
+    dragPointer.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    setDragMinutes(null)
+    if (value !== null) setDuration(value * 60_000)
+  }
+
+  const keyAdjust = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!adjustable) return
+
+    let next = Math.round(minutes)
+    if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+      next += event.shiftKey ? 10 : 1
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+      next -= event.shiftKey ? 10 : 1
+    } else if (event.key === 'PageUp') {
+      next += 10
+    } else if (event.key === 'PageDown') {
+      next -= 10
+    } else if (event.key === 'Home') {
+      next = DIAL_MIN
+    } else if (event.key === 'End') {
+      next = DIAL_MAX
+    } else {
+      return
+    }
+
+    event.preventDefault()
+    setDuration(Math.max(DIAL_MIN, Math.min(DIAL_MAX, next)) * 60_000)
+  }
 
   return (
     <section className={`panel session-panel ${statusClass}`} aria-labelledby="session-heading">
       <div className="session-top">
-        <div className="segmented" role="group" aria-label="Session mode">
-          {MODES.map((mode) => (
-            <button
-              key={mode.id}
-              className={state.mode === mode.id ? 'is-active' : ''}
-              onClick={() => setMode(mode.id)}
-              aria-pressed={state.mode === mode.id}
-            >
-              {mode.label}
-            </button>
-          ))}
-        </div>
+        {display.showModes ? (
+          <SessionModes />
+        ) : (
+          <span className="session-mode-note">{MODE_LABELS[state.mode]}</span>
+        )}
 
         {isTimer ? (
-          <div className="presets" aria-label="Timer length">
-            {PRESETS.map((preset) => (
-              <button
-                key={preset}
-                className={Math.round(minutes) === preset ? 'is-active' : ''}
-                onClick={() => setDuration(preset * 60_000)}
-                disabled={running || paused}
-              >
-                {preset}
-              </button>
-            ))}
-            <label className="custom-minutes">
-              <input
-                key={state.durationMs}
-                defaultValue={Math.round(minutes)}
-                onChange={(event) => {
-                  event.target.value = event.target.value.replace(/[^\d]/g, '').slice(0, 3)
-                }}
-                onBlur={(event) => commitDraft(event.currentTarget.value, event.currentTarget)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.currentTarget.blur()
-                  }
-                }}
-                inputMode="numeric"
-                aria-label="Custom timer length in minutes"
-                disabled={running || paused}
-              />
-              <span>min</span>
-            </label>
+          <div className="session-length">
+            <span className="micro">Length</span>
+            <b>{formatDuration(minutes * 60_000)}</b>
           </div>
         ) : (
           <span className="session-mode-note">
@@ -142,19 +187,46 @@ export function SessionPanel() {
       </div>
 
       <div className="session-stage">
-        <div className="ring-wrap">
+        <div
+          ref={ringRef}
+          className={`ring-wrap${adjustable ? ' is-adjustable' : ''}${dragMinutes !== null ? ' is-dragging' : ''}`}
+          role={adjustable ? 'slider' : undefined}
+          tabIndex={adjustable ? 0 : undefined}
+          title={adjustable ? 'Drag around the ring, or use the arrow keys, to set the timer length' : undefined}
+          aria-label={adjustable ? 'Timer length' : undefined}
+          aria-valuemin={adjustable ? DIAL_MIN : undefined}
+          aria-valuemax={adjustable ? DIAL_MAX : undefined}
+          aria-valuenow={adjustable ? Math.round(minutes) : undefined}
+          aria-valuetext={adjustable ? `${Math.round(minutes)} minutes` : undefined}
+          onPointerDown={startDrag}
+          onPointerMove={moveDrag}
+          onPointerUp={(event) => endDrag(event, true)}
+          onPointerCancel={(event) => endDrag(event, false)}
+          onKeyDown={keyAdjust}
+        >
           <svg viewBox="0 0 300 300" className="ring-svg" aria-hidden="true">
             <g transform="rotate(-90 150 150)">
               <circle className="ring-track" cx="150" cy="150" r={RADIUS} />
               {isTimer ? (
-                <circle
-                  className="ring-progress"
-                  cx="150"
-                  cy="150"
-                  r={RADIUS}
-                  strokeDasharray={CIRCUMFERENCE}
-                  strokeDashoffset={CIRCUMFERENCE * (1 - progress)}
-                />
+                adjustable ? (
+                  <circle
+                    className="ring-dial"
+                    cx="150"
+                    cy="150"
+                    r={RADIUS}
+                    strokeDasharray={CIRCUMFERENCE}
+                    strokeDashoffset={CIRCUMFERENCE * (1 - dialFraction)}
+                  />
+                ) : (
+                  <circle
+                    className="ring-progress"
+                    cx="150"
+                    cy="150"
+                    r={RADIUS}
+                    strokeDasharray={CIRCUMFERENCE}
+                    strokeDashoffset={CIRCUMFERENCE * (1 - progress)}
+                  />
+                )
               ) : (
                 <circle
                   className={`ring-flow${running ? ' is-spinning' : ''}`}
@@ -163,8 +235,31 @@ export function SessionPanel() {
                   r={RADIUS}
                 />
               )}
-              {showDot ? <circle className="ring-dot" cx={dotX} cy={dotY} r={2.4} /> : null}
+              {showDot ? <circle className="ring-dot" cx={dot.x} cy={dot.y} r={2.4} /> : null}
             </g>
+
+            {adjustable ? (
+              <>
+                {TICKS.map((tick) => {
+                  const tickAngle = (tick / TICKS.length) * Math.PI * 2
+                  const major = tick % 4 === 0
+                  const outer = dialPoint(147, tickAngle)
+                  const inner = dialPoint(major ? 140.5 : 143.5, tickAngle)
+                  return (
+                    <line
+                      key={tick}
+                      className={`ring-tick${major ? ' is-major' : ''}`}
+                      x1={inner.x}
+                      y1={inner.y}
+                      x2={outer.x}
+                      y2={outer.y}
+                    />
+                  )
+                })}
+                <circle className="ring-handle-halo" cx={handle.x} cy={handle.y} r={9} />
+                <circle className="ring-handle-dot" cx={handle.x} cy={handle.y} r={3.2} />
+              </>
+            ) : null}
           </svg>
 
           <div className="ring-time">
@@ -172,36 +267,45 @@ export function SessionPanel() {
               <i className="status-tick" />
               {label}
             </span>
-            <span className="time-value" role="timer" aria-label={`${formatClock(display)} ${isTimer ? 'remaining' : 'elapsed'}`}>
-              {formatClock(display)}
+            <span
+              className="time-value"
+              role="timer"
+              aria-label={`${formatClock(displayMs)} ${isTimer ? 'remaining' : 'elapsed'}`}
+            >
+              {formatClock(displayMs)}
             </span>
-            <span className={`session-task${state.task ? '' : ' is-empty'}`}>
-              {state.task || (isTimer ? 'One task. One candle.' : 'Name the work in the candle panel.')}
-            </span>
+            {display.showTasks && !allowTaskEdit ? (
+              <span className={`session-task${state.task ? '' : ' is-empty'}`}>
+                {state.task || (isTimer ? 'One task. One candle.' : 'Name the work in the candle panel.')}
+              </span>
+            ) : null}
+            {adjustable ? (
+              <span className="dial-caption">Drag the outer ring to set</span>
+            ) : null}
           </div>
         </div>
       </div>
 
-      <div className="session-controls">
-        <button className="btn btn-primary" onClick={toggle}>
-          {running ? <IconPause /> : <IconPlay />}
-          <span>{primaryLabel}</span>
-        </button>
+      {allowTaskEdit && display.showTasks ? (
+        <input
+          className="task-input session-task-input"
+          value={state.task}
+          onChange={(event) => setTask(event.target.value)}
+          placeholder="What are you finishing?"
+          aria-label="Deadline task"
+          maxLength={90}
+        />
+      ) : null}
 
-        {canLogFlow ? (
-          <button className="btn btn-ghost" onClick={logFlow}>
-            Stop &amp; log
-          </button>
-        ) : null}
+      <SessionControls />
 
-        {state.status !== 'idle' && !done ? (
-          <button className="icon-btn" onClick={reset} aria-label="Reset session" title="Reset session">
-            <IconReset size={15} />
-          </button>
-        ) : null}
-      </div>
-
-      <p className="session-hint">{MODE_COPY[state.mode]}</p>
+      {display.showHints ? (
+        <p className="session-hint">
+          {isTimer && !candleVisible
+            ? 'Drag the ring to set the length. One task, one deadline.'
+            : MODE_COPY[state.mode]}
+        </p>
+      ) : null}
     </section>
   )
 }

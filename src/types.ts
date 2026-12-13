@@ -1,5 +1,14 @@
 export type Mode = 'timer' | 'chrono' | 'flow'
 export type SessionStatus = 'idle' | 'running' | 'paused' | 'done'
+export type FocusLayout = 'split' | 'timer' | 'candle' | 'stack'
+
+export interface DisplaySettings {
+  layout: FocusLayout
+  showHeading: boolean
+  showTasks: boolean
+  showHints: boolean
+  showModes: boolean
+}
 
 export interface SessionState {
   mode: Mode
