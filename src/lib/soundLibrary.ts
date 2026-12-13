@@ -156,6 +156,20 @@ export const NATURE_TRACKS: Record<NatureSound, SoundTrack> = {
   ),
 }
 
+/**
+ * One-shot used when a timer reaches zero. It sits outside the mixer because
+ * it should always be available, even when no background sound is enabled.
+ */
+export const COMPLETION_TRACK: SoundTrack = bundled(
+  '100475',
+  'saxophone weep',
+  'iluppai',
+  'https://freesound.org/people/iluppai/sounds/100475/',
+  11.78,
+  'completion-sax.mp3',
+  1,
+)
+
 const cleaner = (value: unknown, max = 180): string =>
   typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
 

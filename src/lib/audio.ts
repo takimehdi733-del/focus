@@ -112,6 +112,9 @@ class SoundEngine {
   private spectrum: Uint8Array<ArrayBuffer> | null = null
   private buffers = new Map<string, AudioBuffer>()
   private pendingBuffers = new Map<string, Promise<AudioBuffer>>()
+  private oneShots = new Map<string, AudioBuffer>()
+  private oneShotPending = new Map<string, Promise<AudioBuffer>>()
+  private completionState: { source: AudioBufferSourceNode; gain: GainNode } | null = null
   private loadPending = 0
   private statusState: SampleStatus = { loading: false, error: null }
   private statusListeners = new Set<(status: SampleStatus) => void>()
@@ -234,6 +237,115 @@ class SoundEngine {
     } finally {
       this.endLoad()
     }
+  }
+
+  /**
+   * Decode a one-shot without surfacing it in the sample loading status. The
+   * completion sound is an alert, not part of the sound room, so a slow load
+   * should never make the mixer look busy.
+   */
+  private loadOneShot(track: SoundTrack): Promise<AudioBuffer> {
+    const cached = this.oneShots.get(track.url)
+    if (cached) return Promise.resolve(cached)
+
+    const pending = this.oneShotPending.get(track.url)
+    if (pending) return pending
+
+    const ctx = this.ensure()
+    const task = (async () => {
+      const response = await fetch(track.url, { cache: 'force-cache' })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const bytes = await response.arrayBuffer()
+      const decoded = await ctx.decodeAudioData(bytes)
+      this.oneShots.set(track.url, decoded)
+      return decoded
+    })().finally(() => {
+      this.oneShotPending.delete(track.url)
+    })
+
+    this.oneShotPending.set(track.url, task)
+    return task
+  }
+
+  preloadCompletion(track: SoundTrack) {
+    const ctx = this.ensure()
+    if (ctx.state === 'suspended') void ctx.resume()
+    void this.loadOneShot(track).catch(() => {
+      // completion() falls back to the chime if the file cannot be loaded
+    })
+  }
+
+  stopCompletion() {
+    const current = this.completionState
+    this.completionState = null
+    const ctx = this.ctx
+    if (!current || !ctx) return
+
+    const now = ctx.currentTime
+    current.gain.gain.cancelScheduledValues(now)
+    current.gain.gain.setTargetAtTime(0, now, 0.08)
+    window.setTimeout(() => {
+      try {
+        current.source.stop()
+      } catch {
+        // already stopped
+      }
+      try {
+        current.gain.disconnect()
+      } catch {
+        // already disconnected
+      }
+    }, 400)
+  }
+
+  completion(track: SoundTrack) {
+    this.stopCompletion()
+    const ctx = this.ctx ?? this.ensure()
+    const master = this.master
+    if (!master) {
+      this.chime()
+      return
+    }
+    if (ctx.state === 'suspended') void ctx.resume()
+
+    void this.loadOneShot(track)
+      .then((buffer) => {
+        const live = this.ctx
+        const out = this.master
+        if (!live || !out) {
+          this.chime()
+          return
+        }
+
+        const source = live.createBufferSource()
+        source.buffer = buffer
+
+        const gain = live.createGain()
+        const at = live.currentTime + 0.04
+        gain.gain.setValueAtTime(0, at)
+        gain.gain.linearRampToValueAtTime(0.92, at + 0.6)
+
+        source.connect(gain)
+        gain.connect(out)
+        this.completionState = { source, gain }
+
+        source.onended = () => {
+          try {
+            source.disconnect()
+          } catch {
+            // already disconnected
+          }
+          try {
+            gain.disconnect()
+          } catch {
+            // already disconnected
+          }
+          if (this.completionState?.source === source) this.completionState = null
+        }
+
+        source.start(at)
+      })
+      .catch(() => this.chime())
   }
 
   setNoise(enabled: boolean, color: NoiseColor, volume: number, track: SoundTrack) {

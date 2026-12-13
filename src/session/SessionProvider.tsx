@@ -10,6 +10,7 @@ import {
 import type { ReactNode } from 'react'
 import type { FocusSession, Mode, SessionState } from '../types'
 import { audio } from '../lib/audio'
+import { COMPLETION_TRACK } from '../lib/soundLibrary'
 
 const DEFAULT_DURATION = 25 * 60_000
 
@@ -101,7 +102,7 @@ export function SessionProvider({
       elapsedMs: prev.durationMs,
       startedAt: null,
     }))
-    audio.chime()
+    audio.completion(COMPLETION_TRACK)
     onLog({
       mode: 'timer',
       task: state.task.trim() || 'Focus session',
@@ -117,6 +118,8 @@ export function SessionProvider({
     const t = Date.now()
     setNow(t)
     completedRef.current = false
+    audio.stopCompletion()
+    if (state.mode === 'timer') audio.preloadCompletion(COMPLETION_TRACK)
     setState((prev) => {
       if (prev.status === 'running') return prev
       const resume = prev.status === 'paused'
@@ -128,7 +131,7 @@ export function SessionProvider({
         sessionStart: resume && prev.sessionStart ? prev.sessionStart : t,
       }
     })
-  }, [])
+  }, [state.mode])
 
   const pause = useCallback(() => {
     const t = Date.now()
@@ -146,6 +149,7 @@ export function SessionProvider({
 
   const reset = useCallback(() => {
     completedRef.current = false
+    audio.stopCompletion()
     setNow(Date.now())
     setState((prev) => ({
       ...prev,
@@ -170,6 +174,7 @@ export function SessionProvider({
 
   const setMode = useCallback((mode: Mode) => {
     completedRef.current = false
+    audio.stopCompletion()
     setNow(Date.now())
     setState((prev) =>
       prev.mode === mode

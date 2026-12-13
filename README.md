@@ -26,7 +26,7 @@ History, goals, and sound settings live in `localStorage`, which is scoped to th
 
 ## What is inside
 
-- **Timer** — presets or a custom length, with a deadline candle that burns down as the clock runs out.
+- **Timer** — presets or a custom length, with a deadline candle that burns down as the clock runs out. A calm saxophone phrase marks the moment the timer reaches zero.
 - **Chrono** — an untracked stopwatch for open-ended work.
 - **Flowtime** — start, work until you naturally stop, then log the block. Insights compare the average uninterrupted block week over week.
 - **Sound room** — CC0 field recordings from Freesound for white/pink/brown/green noise and layered rain, wind, ocean, fire and night, each with its own volume, plus binaural beats and isochronic tones generated in the browser. Add a free Freesound API key in the app to search and swap in other CC0 recordings. No accounts required.
@@ -55,6 +55,7 @@ The bundled loops are CC0 recordings from [Freesound](https://freesound.org/), t
 - Ocean — [PospecStudio, sound 621786](https://freesound.org/people/PospecStudio/sounds/621786/)
 - Fire — [NickTayloe, sound 813328](https://freesound.org/people/NickTayloe/sounds/813328/)
 - Night — [Nox_Sound, sound 637083](https://freesound.org/people/Nox_Sound/sounds/637083/)
+- Timer completion saxophone — [iluppai, sound 100475](https://freesound.org/people/iluppai/sounds/100475/)
 
 ## Stack
 
