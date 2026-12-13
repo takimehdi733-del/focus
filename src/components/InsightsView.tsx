@@ -179,7 +179,7 @@ export function InsightsView({
     <div className="view">
       <div className="view-head">
         <div>
-          <p className="eyebrow">Patterns · 02</p>
+          <p className="eyebrow">Patterns · 03</p>
           <h1 className="view-title">
             See the shape
             <br />

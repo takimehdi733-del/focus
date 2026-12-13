@@ -46,4 +46,12 @@ export interface Goal {
   steps: GoalStep[]
 }
 
-export type View = 'focus' | 'insights' | 'goals'
+export interface Todo {
+  id: string
+  title: string
+  done: boolean
+  createdAt: number
+  completedAt: number | null
+}
+
+export type View = 'focus' | 'tasks' | 'insights' | 'goals'

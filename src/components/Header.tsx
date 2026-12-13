@@ -5,8 +5,9 @@ import { BrandMark } from './Icons'
 
 const NAV: Array<{ id: View; label: string; index: string }> = [
   { id: 'focus', label: 'Focus', index: '01' },
-  { id: 'insights', label: 'Insights', index: '02' },
-  { id: 'goals', label: 'Goals', index: '03' },
+  { id: 'tasks', label: 'Tasks', index: '02' },
+  { id: 'insights', label: 'Insights', index: '03' },
+  { id: 'goals', label: 'Goals', index: '04' },
 ]
 
 export function Header({
@@ -15,12 +16,14 @@ export function Header({
   onSound,
   todayMs,
   soundActive,
+  openTodos,
 }: {
   view: View
   onNavigate: (view: View) => void
   onSound: () => void
   todayMs: number
   soundActive: boolean
+  openTodos: number
 }) {
   const { state, remaining, elapsed } = useSession()
   const showSession = state.status === 'running' || state.status === 'paused'
@@ -47,6 +50,11 @@ export function Header({
             >
               <span className="nav-index">{item.index}</span>
               {item.label}
+              {item.id === 'tasks' && openTodos > 0 ? (
+                <span className="nav-badge" aria-label={`${openTodos} open tasks`}>
+                  {openTodos > 99 ? '99+' : openTodos}
+                </span>
+              ) : null}
             </button>
           ))}
         </nav>

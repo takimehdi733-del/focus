@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { FocusSession, View } from './types'
+import type { FocusSession, Todo, View } from './types'
 import { SessionProvider } from './session/SessionProvider'
 import { useLocalStorage } from './hooks/useLocalStorage'
 import { useSound } from './hooks/useSound'
 import { ParticleMesh } from './components/ParticleMesh'
 import { Header } from './components/Header'
 import { FocusView } from './components/FocusView'
+import { TasksView } from './components/TasksView'
 import { InsightsView } from './components/InsightsView'
 import { GoalsView } from './components/GoalsView'
 import {
@@ -13,6 +14,7 @@ import {
   sessionsToday,
   totalToday,
 } from './lib/stats'
+import { completeMatchingTodo, sanitizeTodos } from './lib/todos'
 import { formatDuration } from './lib/format'
 import { uid } from './lib/id'
 
@@ -24,11 +26,13 @@ interface Toast {
 export default function App() {
   const [view, setView] = useState<View>('focus')
   const [sessions, setSessions] = useLocalStorage<FocusSession[]>('vanta.sessions.v1', [])
+  const [todos, setTodos] = useLocalStorage<Todo[]>('vanta.todos.v1', [], sanitizeTodos)
   const [toast, setToast] = useState<Toast | null>(null)
   const sound = useSound()
 
   const todaySessions = sessionsToday(sessions)
   const todayMs = totalToday(sessions)
+  const openTodos = todos.filter((todo) => !todo.done).length
 
   useEffect(() => {
     if (!toast) return
@@ -44,6 +48,9 @@ export default function App() {
     (draft: Omit<FocusSession, 'id'>) => {
       const session: FocusSession = { ...draft, id: uid() }
       setSessions((prev) => [...prev, session].slice(-2000))
+      if (draft.mode === 'timer' && draft.completed) {
+        setTodos((prev) => completeMatchingTodo(prev, draft.task))
+      }
       setToast({
         id: session.id,
         text:
@@ -52,7 +59,7 @@ export default function App() {
             : `${draft.task} · ${formatDuration(draft.durationMs)} complete`,
       })
     },
-    [setSessions],
+    [setSessions, setTodos],
   )
 
   const openSound = () => {
@@ -93,6 +100,7 @@ export default function App() {
           onSound={openSound}
           todayMs={todayMs}
           soundActive={sound.active}
+          openTodos={openTodos}
         />
 
         <main className="main">
@@ -102,6 +110,9 @@ export default function App() {
               todayCount={todaySessions.length}
               sound={sound}
             />
+          ) : null}
+          {view === 'tasks' ? (
+            <TasksView todos={todos} onChange={setTodos} onNavigate={setView} />
           ) : null}
           {view === 'insights' ? (
             <InsightsView

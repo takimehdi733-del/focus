@@ -22,8 +22,12 @@ export function writeJSON(key: string, value: unknown) {
 export function useLocalStorage<T>(
   key: string,
   initial: T,
+  normalize?: (value: T) => T,
 ): [T, Dispatch<SetStateAction<T>>] {
-  const [value, setValue] = useState<T>(() => readJSON(key, initial))
+  const [value, setValue] = useState<T>(() => {
+    const stored = readJSON(key, initial)
+    return normalize ? normalize(stored) : stored
+  })
 
   useEffect(() => {
     writeJSON(key, value)

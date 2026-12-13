@@ -21,13 +21,14 @@ First time only: open the repository on GitHub, go to **Settings → Pages**, an
 
 The app is built with a relative base, so it works at both a root domain and a project path such as `https://<user>.github.io/<repo>/`.
 
-History, goals, and sound settings live in `localStorage`, which is scoped to the exact origin. Data from your local `localhost` session does not carry over to the hosted site.
+History, tasks, goals, and sound settings live in `localStorage`, which is scoped to the exact origin. Data from your local `localhost` session does not carry over to the hosted site.
 
 
 ## What is inside
 
 - **Timer** — drag the ring around the clock to set any length from 1 minute to 4 hours, with a deadline candle that burns down as the clock runs out. A calm saxophone phrase marks the moment the timer reaches zero.
 - **Display settings** — choose a split room, a clock-only room, a candle-only room, or a stacked layout. Task prompts, helper notes, and the mode switcher can be hidden for a quieter screen; the choice is saved on your device.
+- **Task list** — keep a short, quiet list of what is still asking for you. Check things off, rename them, and send any open task straight into the focus room. When a focused timer finishes, the matching task is checked off automatically.
 - **Chrono** — an untracked stopwatch for open-ended work.
 - **Flowtime** — start, work until you naturally stop, then log the block. Insights compare the average uninterrupted block week over week.
 - **Sound room** — CC0 field recordings from Freesound for white/pink/brown/green noise and layered rain, wind, ocean, fire and night, each with its own volume, plus binaural beats and isochronic tones generated in the browser. Add a free Freesound API key in the app to search and swap in other CC0 recordings. No accounts required.
@@ -38,6 +39,7 @@ History, goals, and sound settings live in `localStorage`, which is scoped to th
 
 - Everything is stored in `localStorage`. There is no server, auth, or telemetry.
 - The display layout, task prompts and helper notes persist under `vanta.display.v1`.
+- The task list persists under `vanta.todos.v1`.
 - Sound switches reset to off on reload so the browser never autoplays audio. Per-sound volumes and presets persist.
 - Binaural beats need headphones. Isochronic tones do not.
 - Timer and flow sessions are logged. Chrono is deliberately not counted.
