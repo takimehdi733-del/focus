@@ -147,6 +147,39 @@ export function IconPencil({ size = 12 }: IconProps) {
   )
 }
 
+export function IconChevron({ size = 12, direction = 'left' }: IconProps & { direction?: 'left' | 'right' }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 12 12"
+      fill="none"
+      aria-hidden="true"
+      style={{ transform: direction === 'right' ? 'rotate(180deg)' : undefined }}
+    >
+      <path
+        d="M7.4 2.4 3.8 6l3.6 3.6"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function IconCalendar({ size = 13 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" fill="none" aria-hidden="true">
+      <rect x="1.8" y="2.6" width="10.4" height="9.6" rx="1.4" stroke="currentColor" strokeWidth="1" />
+      <path d="M1.8 5.5h10.4M4.6 1.6v2M9.4 1.6v2" stroke="currentColor" strokeWidth="1" strokeLinecap="round" />
+      <circle cx="4.6" cy="8.2" r="0.65" fill="currentColor" />
+      <circle cx="7" cy="8.2" r="0.65" fill="currentColor" />
+      <circle cx="9.4" cy="8.2" r="0.65" fill="currentColor" />
+    </svg>
+  )
+}
+
 export function IconTarget({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">

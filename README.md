@@ -29,6 +29,7 @@ History, tasks, goals, and sound settings live in `localStorage`, which is scope
 - **Timer** — drag the ring around the clock to set any length from 1 minute to 4 hours, with a deadline candle that burns down as the clock runs out. A calm saxophone phrase marks the moment the timer reaches zero.
 - **Display settings** — choose a split room, a clock-only room, a candle-only room, or a stacked layout. Task prompts, helper notes, and the mode switcher can be hidden for a quieter screen; the choice is saved on your device.
 - **Task list** — keep a short, quiet list of what is still asking for you. Check things off, rename them, and send any open task straight into the focus room. When a focused timer finishes, the matching task is checked off automatically.
+- **Calendar** — a six-week month view of focus time and checked-off tasks. Each day fills in as you work, and stepping into a date shows its sessions, wins, and goal target if one lands there.
 - **Chrono** — an untracked stopwatch for open-ended work.
 - **Flowtime** — start, work until you naturally stop, then log the block. Insights compare the average uninterrupted block week over week.
 - **Sound room** — CC0 field recordings from Freesound for white/pink/brown/green noise and layered rain, wind, ocean, fire and night, each with its own volume, plus binaural beats and isochronic tones generated in the browser. Add a free Freesound API key in the app to search and swap in other CC0 recordings. No accounts required.
@@ -40,6 +41,7 @@ History, tasks, goals, and sound settings live in `localStorage`, which is scope
 - Everything is stored in `localStorage`. There is no server, auth, or telemetry.
 - The display layout, task prompts and helper notes persist under `vanta.display.v1`.
 - The task list persists under `vanta.todos.v1`.
+- The calendar is drawn from logged sessions, checked-off tasks, and the goal target date; it stores nothing extra.
 - Sound switches reset to off on reload so the browser never autoplays audio. Per-sound volumes and presets persist.
 - Binaural beats need headphones. Isochronic tones do not.
 - Timer and flow sessions are logged. Chrono is deliberately not counted.

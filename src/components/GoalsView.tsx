@@ -112,7 +112,7 @@ export function GoalsView() {
       <div className="view">
         <div className="view-head">
           <div>
-            <p className="eyebrow">The long game · 04</p>
+            <p className="eyebrow">The long game · 05</p>
             <h1 className="view-title">
               Name the goal.
               <br />Write the route.
@@ -260,7 +260,7 @@ export function GoalsView() {
     <div className="view">
       <div className="view-head">
         <div>
-          <p className="eyebrow">The long game · 04</p>
+          <p className="eyebrow">The long game · 05</p>
           <h1 className="view-title">
             One goal,
             <br />

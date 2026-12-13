@@ -6,8 +6,9 @@ import { BrandMark } from './Icons'
 const NAV: Array<{ id: View; label: string; index: string }> = [
   { id: 'focus', label: 'Focus', index: '01' },
   { id: 'tasks', label: 'Tasks', index: '02' },
-  { id: 'insights', label: 'Insights', index: '03' },
-  { id: 'goals', label: 'Goals', index: '04' },
+  { id: 'calendar', label: 'Calendar', index: '03' },
+  { id: 'insights', label: 'Insights', index: '04' },
+  { id: 'goals', label: 'Goals', index: '05' },
 ]
 
 export function Header({

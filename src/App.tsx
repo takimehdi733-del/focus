@@ -7,6 +7,7 @@ import { ParticleMesh } from './components/ParticleMesh'
 import { Header } from './components/Header'
 import { FocusView } from './components/FocusView'
 import { TasksView } from './components/TasksView'
+import { CalendarView } from './components/CalendarView'
 import { InsightsView } from './components/InsightsView'
 import { GoalsView } from './components/GoalsView'
 import {
@@ -113,6 +114,9 @@ export default function App() {
           ) : null}
           {view === 'tasks' ? (
             <TasksView todos={todos} onChange={setTodos} onNavigate={setView} />
+          ) : null}
+          {view === 'calendar' ? (
+            <CalendarView sessions={sessions} todos={todos} />
           ) : null}
           {view === 'insights' ? (
             <InsightsView

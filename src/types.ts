@@ -54,4 +54,4 @@ export interface Todo {
   completedAt: number | null
 }
 
-export type View = 'focus' | 'tasks' | 'insights' | 'goals'
+export type View = 'focus' | 'tasks' | 'calendar' | 'insights' | 'goals'
