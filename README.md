@@ -27,8 +27,9 @@ History, tasks, goals, and sound settings live in `localStorage`, which is scope
 ## What is inside
 
 - **Timer** — drag the ring around the clock to set any length from 1 minute to 4 hours, with a deadline candle that burns down as the clock runs out. A calm saxophone phrase marks the moment the timer reaches zero.
+- **Pomodoro** — choose how long each focus block and break should be, then work in rounds. A break starts on its own when the focus block burns out, and you can skip it whenever you are ready to return.
 - **Display settings** — choose a split room, a clock-only room, a candle-only room, or a stacked layout. Task prompts, helper notes, and the mode switcher can be hidden for a quieter screen; the choice is saved on your device.
-- **Task list** — keep a short, quiet list of what is still asking for you. Check things off, rename them, and send any open task straight into the focus room. When a focused timer finishes, the matching task is checked off automatically.
+- **Task list** — keep a short, quiet list of what is still asking for you. Check things off, rename them, and send any open task straight into the focus room. When a focused timer or pomodoro block finishes, the matching task is checked off automatically.
 - **Calendar** — a six-week month view of focus time and checked-off tasks. Each day fills in as you work, and stepping into a date shows its sessions, wins, and goal target if one lands there.
 - **Chrono** — an untracked stopwatch for open-ended work.
 - **Flowtime** — start, work until you naturally stop, then log the block. Insights compare the average uninterrupted block week over week.
@@ -40,11 +41,12 @@ History, tasks, goals, and sound settings live in `localStorage`, which is scope
 
 - Everything is stored in `localStorage`. There is no server, auth, or telemetry.
 - The display layout, task prompts and helper notes persist under `vanta.display.v1`.
+- Your pomodoro focus and break lengths persist under `vanta.pomodoro.v1`.
 - The task list persists under `vanta.todos.v1`.
 - The calendar is drawn from logged sessions, checked-off tasks, and the goal target date; it stores nothing extra.
 - Sound switches reset to off on reload so the browser never autoplays audio. Per-sound volumes and presets persist.
 - Binaural beats need headphones. Isochronic tones do not.
-- Timer and flow sessions are logged. Chrono is deliberately not counted.
+- Timer, pomodoro and flow sessions are logged. Chrono is deliberately not counted.
 - Sample history can be loaded from Insights to preview the charts; it replaces current history.
 - The bundled sound loops are stored under `public/sounds/` so the app works offline after the first load. An optional Freesound API key is kept in `localStorage` only.
 

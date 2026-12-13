@@ -28,7 +28,12 @@ export function Header({
 }) {
   const { state, remaining, elapsed } = useSession()
   const showSession = state.status === 'running' || state.status === 'paused'
-  const display = state.mode === 'timer' ? formatClock(remaining) : formatClock(elapsed)
+  const display =
+    state.mode === 'timer' || state.mode === 'pomodoro'
+      ? formatClock(remaining)
+      : formatClock(elapsed)
+  const modeLabel =
+    state.mode === 'pomodoro' ? (state.phase === 'break' ? 'break' : 'pomodoro') : state.mode
 
   return (
     <header className="site-header">
@@ -69,7 +74,7 @@ export function Header({
             >
               <span className="status-dot" />
               <span>{display}</span>
-              <span className="mini-session-mode">{state.mode}</span>
+              <span className="mini-session-mode">{modeLabel}</span>
             </button>
           ) : null}
           <span className="today-total">

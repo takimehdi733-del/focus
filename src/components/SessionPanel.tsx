@@ -9,6 +9,7 @@ import type { DisplaySettings, Mode } from '../types'
 import { MODE_LABELS } from '../lib/modes'
 import { SessionModes } from './SessionModes'
 import { SessionControls } from './SessionControls'
+import { PomodoroBar } from './PomodoroBar'
 
 const RADIUS = 136
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
@@ -18,6 +19,7 @@ const TICKS = Array.from({ length: 16 }, (_, index) => index)
 
 const MODE_COPY: Record<Mode, string> = {
   timer: 'The candle burns with the clock. One task, one deadline.',
+  pomodoro: 'Focus in rounds, then step away for a real break. Both lengths are yours to set.',
   chrono: 'A plain stopwatch. It is not counted in your insights.',
   flow: 'Stop when you naturally need a break. Your block length becomes the baseline.',
 }
@@ -53,10 +55,17 @@ export function SessionPanel({
   const paused = state.status === 'paused'
   const done = state.status === 'done'
   const isTimer = state.mode === 'timer'
+  const isPomodoro = state.mode === 'pomodoro'
+  const isCountdown = isTimer || isPomodoro
+  const onBreak = isPomodoro && state.phase === 'break'
   const adjustable = isTimer && state.status === 'idle'
   const minutes = dragMinutes ?? state.durationMs / 60_000
   const displayMs =
-    dragMinutes !== null ? dragMinutes * 60_000 : isTimer ? remaining : elapsed
+    dragMinutes !== null
+      ? dragMinutes * 60_000
+      : isCountdown
+        ? remaining
+        : elapsed
 
   const dialFraction = Math.min(1, Math.max(0, minutes / DIAL_MAX))
   const dialAngle = dialFraction * Math.PI * 2
@@ -72,25 +81,35 @@ export function SessionPanel({
           : paused
             ? 'Paused'
             : 'Ready'
-      : running
-        ? state.mode === 'flow'
-          ? 'Flowing'
-          : 'Running'
-        : paused
-          ? 'On hold'
-          : 'Ready'
+      : isPomodoro
+        ? running
+          ? onBreak
+            ? 'On break'
+            : 'Focusing'
+          : paused
+            ? 'Paused'
+            : state.rounds > 0
+              ? 'Next round'
+              : 'Ready'
+        : running
+          ? state.mode === 'flow'
+            ? 'Flowing'
+            : 'Running'
+          : paused
+            ? 'On hold'
+            : 'Ready'
 
-  const statusClass = done
+  const statusClass = `${done
     ? 'is-done'
     : paused
       ? 'is-paused'
       : running
         ? 'is-running'
-        : 'is-idle'
+        : 'is-idle'}${onBreak ? ' is-break' : ''}`
 
   const angle = progress * Math.PI * 2
   const dot = dialPoint(RADIUS, angle)
-  const showDot = isTimer && (running || paused) && progress > 0.004 && progress < 0.999
+  const showDot = isCountdown && (running || paused) && progress > 0.004 && progress < 0.999
 
   const minutesFromPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
     const rect = ringRef.current?.getBoundingClientRect()
@@ -179,12 +198,18 @@ export function SessionPanel({
             <span className="micro">Length</span>
             <b>{formatDuration(minutes * 60_000)}</b>
           </div>
+        ) : isPomodoro ? (
+          <span className="session-mode-note">
+            {onBreak ? 'Break time' : 'Focus block'}
+          </span>
         ) : (
           <span className="session-mode-note">
             {state.mode === 'chrono' ? 'Untracked stopwatch' : 'No fixed clock'}
           </span>
         )}
       </div>
+
+      {isPomodoro ? <PomodoroBar /> : null}
 
       <div className="session-stage">
         <div
@@ -227,6 +252,15 @@ export function SessionPanel({
                     strokeDashoffset={CIRCUMFERENCE * (1 - progress)}
                   />
                 )
+              ) : isPomodoro ? (
+                <circle
+                  className="ring-progress"
+                  cx="150"
+                  cy="150"
+                  r={RADIUS}
+                  strokeDasharray={CIRCUMFERENCE}
+                  strokeDashoffset={CIRCUMFERENCE * (1 - progress)}
+                />
               ) : (
                 <circle
                   className={`ring-flow${running ? ' is-spinning' : ''}`}
@@ -270,17 +304,20 @@ export function SessionPanel({
             <span
               className="time-value"
               role="timer"
-              aria-label={`${formatClock(displayMs)} ${isTimer ? 'remaining' : 'elapsed'}`}
+              aria-label={`${formatClock(displayMs)} ${isCountdown ? 'remaining' : 'elapsed'}`}
             >
               {formatClock(displayMs)}
             </span>
             {display.showTasks && !allowTaskEdit ? (
               <span className={`session-task${state.task ? '' : ' is-empty'}`}>
-                {state.task || (isTimer ? 'One task. One candle.' : 'Name the work in the candle panel.')}
+                {state.task || (isCountdown ? 'One task. One candle.' : 'Name the work in the candle panel.')}
               </span>
             ) : null}
             {adjustable ? (
               <span className="dial-caption">Drag the outer ring to set</span>
+            ) : null}
+            {isPomodoro && state.status === 'idle' ? (
+              <span className="dial-caption">Set focus and break above</span>
             ) : null}
           </div>
         </div>

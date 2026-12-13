@@ -1,4 +1,5 @@
-export type Mode = 'timer' | 'chrono' | 'flow'
+export type Mode = 'timer' | 'pomodoro' | 'chrono' | 'flow'
+export type PomodoroPhase = 'focus' | 'break'
 export type SessionStatus = 'idle' | 'running' | 'paused' | 'done'
 export type FocusLayout = 'split' | 'timer' | 'candle' | 'stack'
 
@@ -18,11 +19,15 @@ export interface SessionState {
   startedAt: number | null
   sessionStart: number | null
   task: string
+  phase: PomodoroPhase
+  rounds: number
+  focusMs: number
+  breakMs: number
 }
 
 export interface FocusSession {
   id: string
-  mode: 'timer' | 'flow'
+  mode: 'timer' | 'pomodoro' | 'flow'
   task: string
   startedAt: number
   endedAt: number

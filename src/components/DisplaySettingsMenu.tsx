@@ -18,7 +18,7 @@ const SWITCHES: Array<{
   { key: 'showHeading', label: 'Page heading', note: 'The big title, date and daily total' },
   { key: 'showTasks', label: 'Task prompt', note: 'The line for what you are finishing' },
   { key: 'showHints', label: 'Helper notes', note: 'Small guidance under the clock and candle' },
-  { key: 'showModes', label: 'Mode switcher', note: 'Timer, chrono and flowtime tabs' },
+  { key: 'showModes', label: 'Mode switcher', note: 'Timer, pomodoro, chrono and flowtime tabs' },
 ]
 
 export function DisplaySettingsMenu({

@@ -49,7 +49,7 @@ export default function App() {
     (draft: Omit<FocusSession, 'id'>) => {
       const session: FocusSession = { ...draft, id: uid() }
       setSessions((prev) => [...prev, session].slice(-2000))
-      if (draft.mode === 'timer' && draft.completed) {
+      if ((draft.mode === 'timer' || draft.mode === 'pomodoro') && draft.completed) {
         setTodos((prev) => completeMatchingTodo(prev, draft.task))
       }
       setToast({

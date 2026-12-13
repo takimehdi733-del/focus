@@ -324,7 +324,13 @@ export function CalendarView({
                     </span>
                     <span className="calendar-session-body">
                       <b>{session.task}</b>
-                      <i>{session.mode === 'flow' ? 'flow block' : 'timer'}</i>
+                      <i>
+                        {session.mode === 'flow'
+                          ? 'flow block'
+                          : session.mode === 'pomodoro'
+                            ? 'pomodoro'
+                            : 'timer'}
+                      </i>
                     </span>
                     <span className="calendar-session-dur">
                       {formatDuration(session.durationMs)}

@@ -4,6 +4,7 @@ import type { Mode } from '../types'
 
 const MODES: Array<{ id: Mode; label: string }> = [
   { id: 'timer', label: MODE_LABELS.timer },
+  { id: 'pomodoro', label: MODE_LABELS.pomodoro },
   { id: 'chrono', label: MODE_LABELS.chrono },
   { id: 'flow', label: MODE_LABELS.flow },
 ]
